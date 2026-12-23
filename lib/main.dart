@@ -5,6 +5,7 @@ import 'screens/category_detail_screen.dart';
 import 'screens/onboarding_wizard_screen.dart';
 import 'screens/reminders_screen.dart';
 import 'screens/settings_backup_screen.dart';
+import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
 import 'widgets/confetti_overlay.dart';
@@ -55,6 +56,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     if (loaded.biometricLockEnabled) {
       _attemptBiometricUnlock();
     }
+    await HomeWidgetService.updateWidget();
   }
 
   Future<void> _attemptBiometricUnlock() async {
@@ -69,6 +71,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     final db = _db;
     if (db == null) return;
     await _storageService.saveDatabase(db);
+    await HomeWidgetService.updateWidget();
     if (syncNotifications) {
       final annualText =
           '${db.currentYearPlan.annualPercentage(capAt100: db.capAt100).toStringAsFixed(1)}%';

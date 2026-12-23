@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/goal_models.dart';
+import '../services/home_widget_service.dart';
 import '../services/storage_backup_service.dart';
 import '../widgets/pie_chart_widget.dart';
 
@@ -523,6 +524,45 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _showYearWrappedCardDialog,
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.widgets_rounded,
+                    color: Color(0xFF14B8A6)),
+                title: const Text(
+                  'إضافة ويدجت الدائرة للشاشة الرئيسية للموبايل',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'يعرض دائرتك ونسبتك السنوية خارج التطبيق مباشرة',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                trailing: const Icon(Icons.add_to_home_screen_rounded),
+                onTap: () async {
+                  await HomeWidgetService.updateWidget();
+                  final pinned = await HomeWidgetService.requestPinWidget();
+                  if (!context.mounted) return;
+                  if (!pinned) {
+                    showDialog(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        title: const Text('طريقة إضافة الويدجت للشاشة الرئيسية'),
+                        content: const Text(
+                          '1. اضغط ضغطة مطولة على مساحة فارغة في شاشة جوالك الرئيسية.\n'
+                          '2. اختر (الأدوات / Widgets).\n'
+                          '3. ابحث عن تطبيق (أهدافي) واسحب ويدجت "دائرة أهدافي السنوية" إلى شاشتك.',
+                          style: TextStyle(height: 1.6, fontSize: 13.5),
+                        ),
+                        actions: [
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dCtx),
+                            child: const Text('تمام'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                },
+              ),
             ],
           ),
         ),
@@ -593,6 +633,112 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                 ),
                 onTap: widget.onReopenOnboardingGuide,
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        // 4. DEVELOPER CONTACT & APP INFO CARD
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'تواصل مع المطور',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                  ),
+                  Text(
+                    'الإصدار 1.1.0',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () async {
+                  final opened = await HomeWidgetService.openDeveloperEmail();
+                  if (!opened) {
+                    await Clipboard.setData(
+                      const ClipboardData(text: 'alkandri13@gmail.com'),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'تم نسخ إيميل المطور: alkandri13@gmail.com 📧'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.dividerColor.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.email_outlined,
+                        color: Color(0xFF14B8A6),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            'alkandri13@gmail.com',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'نسخ الإيميل',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            const ClipboardData(text: 'alkandri13@gmail.com'),
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'تم نسخ الإيميل: alkandri13@gmail.com 📋'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),

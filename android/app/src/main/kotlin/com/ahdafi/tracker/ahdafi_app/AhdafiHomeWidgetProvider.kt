@@ -1,0 +1,302 @@
+package com.ahdafi.tracker.ahdafi_app
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class AhdafiHomeWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        for (widgetId in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, widgetId)
+        }
+    }
+
+    companion object {
+        private data class SliceInfo(val color: Int, val pct: Double)
+
+        private data class WidgetSummary(
+            val year: String,
+            val annualPct: Double,
+            val totalGoals: Int,
+            val completedGoals: Int,
+            val closestText: String,
+            val slices: List<SliceInfo>
+        )
+
+        fun updateAllWidgets(context: Context) {
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val component = ComponentName(context, AhdafiHomeWidgetProvider::class.java)
+                val ids = manager.getAppWidgetIds(component)
+                if (ids != null && ids.isNotEmpty()) {
+                    for (id in ids) {
+                        updateSingleWidget(context, manager, id)
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        private fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            try {
+                val summary = readSummaryFromPrefs(context)
+                val views = RemoteViews(context.packageName, R.layout.ahdafi_home_widget)
+
+                val chartBitmap = renderDonutBitmap(summary)
+                views.setImageViewBitmap(R.id.widget_pie_image, chartBitmap)
+                views.setTextViewText(
+                    R.id.widget_title,
+                    "🎯 أهدافي السنوية • ${summary.year}"
+                )
+
+                val statsText = if (summary.totalGoals > 0) {
+                    "✅ المكتمل: ${summary.completedGoals} من ${summary.totalGoals} هدف"
+                } else {
+                    "ابدأ بإضافة أهداف سنتك"
+                }
+                views.setTextViewText(R.id.widget_stats, statsText)
+                views.setTextViewText(R.id.widget_closest, summary.closestText)
+
+                val launchIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    0,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+            }
+        }
+
+        private fun readSummaryFromPrefs(context: Context): WidgetSummary {
+            val defaultYear = Calendar.getInstance().get(Calendar.YEAR).toString()
+            try {
+                val prefs = context.getSharedPreferences(
+                    "FlutterSharedPreferences",
+                    Context.MODE_PRIVATE
+                )
+                val raw = prefs.getString("flutter.ahdafi_local_db_v1", null)
+                    ?: prefs.getString("flutter.ahdafi_local_db_mirror_v1", null)
+
+                if (raw.isNullOrBlank()) {
+                    return WidgetSummary(
+                        year = defaultYear,
+                        annualPct = 0.0,
+                        totalGoals = 0,
+                        completedGoals = 0,
+                        closestText = "اضغط لفتح التطبيق وإعداد أهدافك",
+                        slices = emptyList()
+                    )
+                }
+
+                val root = JSONObject(raw)
+                val activeYear = root.optString("activeYear", defaultYear)
+                val capAt100 = root.optBoolean("capAt100", false)
+                val yearsArr = root.optJSONArray("years")
+
+                var chosenYearObj: JSONObject? = null
+                if (yearsArr != null && yearsArr.length() > 0) {
+                    for (i in 0 until yearsArr.length()) {
+                        val yObj = yearsArr.optJSONObject(i)
+                        if (yObj != null && yObj.optString("year") == activeYear) {
+                            chosenYearObj = yObj
+                            break
+                        }
+                    }
+                    if (chosenYearObj == null) {
+                        chosenYearObj = yearsArr.optJSONObject(0)
+                    }
+                }
+
+                if (chosenYearObj == null) {
+                    return WidgetSummary(
+                        year = activeYear,
+                        annualPct = 0.0,
+                        totalGoals = 0,
+                        completedGoals = 0,
+                        closestText = "اضغط لإضافة أهدافك لسنة $activeYear",
+                        slices = emptyList()
+                    )
+                }
+
+                val catsArr = chosenYearObj.optJSONArray("categories")
+                val slices = mutableListOf<SliceInfo>()
+                val activeCatPcts = mutableListOf<Double>()
+                var totalGoals = 0
+                var completedGoals = 0
+                var bestClosestTitle: String? = null
+                var bestClosestPct = -1.0
+                var topCatName: String? = null
+                var topCatPct = -9999.0
+
+                if (catsArr != null) {
+                    for (i in 0 until catsArr.length()) {
+                        val cat = catsArr.optJSONObject(i) ?: continue
+                        val catName = cat.optString("name", "مجال")
+                        val colorLong = cat.optLong("colorValue", 0xFF14B8A6L)
+                        val colorInt = colorLong.toInt()
+                        val goalsArr = cat.optJSONArray("goals")
+
+                        var goalSum = 0.0
+                        val gCount = goalsArr?.length() ?: 0
+                        if (goalsArr != null && gCount > 0) {
+                            for (j in 0 until gCount) {
+                                val g = goalsArr.optJSONObject(j) ?: continue
+                                totalGoals++
+                                val cur = g.optDouble("current", 0.0)
+                                val tgt = g.optDouble("target", 1.0)
+                                val st = g.optDouble("startValue", 120.0)
+                                val mode = g.optString("mode", "normal")
+
+                                val rawPct = when (mode) {
+                                    "excelReverse", "excel_reverse" ->
+                                        if (tgt != 0.0) ((tgt - cur) / tgt) * 100.0 else 0.0
+                                    "reverse" -> {
+                                        val denom = st - tgt
+                                        if (denom == 0.0) 100.0 else ((st - cur) / denom) * 100.0
+                                    }
+                                    else -> if (tgt > 0.0) (cur / tgt) * 100.0 else 0.0
+                                }
+
+                                if (rawPct >= 100.0) {
+                                    completedGoals++
+                                } else if (rawPct >= 65.0 && rawPct > bestClosestPct) {
+                                    bestClosestPct = rawPct
+                                    bestClosestTitle = g.optString("title", "")
+                                }
+
+                                val effPct = if (capAt100) {
+                                    min(100.0, max(0.0, rawPct))
+                                } else {
+                                    rawPct
+                                }
+                                goalSum += effPct
+                            }
+                            val catPct = goalSum / gCount
+                            activeCatPcts.add(catPct)
+                            slices.add(SliceInfo(colorInt, catPct))
+                            if (catPct > topCatPct) {
+                                topCatPct = catPct
+                                topCatName = catName
+                            }
+                        } else {
+                            slices.add(SliceInfo(colorInt, 0.0))
+                        }
+                    }
+                }
+
+                val annualPct = if (activeCatPcts.isNotEmpty()) {
+                    activeCatPcts.sum() / activeCatPcts.size
+                } else {
+                    0.0
+                }
+
+                val subLine = when {
+                    !bestClosestTitle.isNullOrBlank() ->
+                        "🔥 قربت تختم: $bestClosestTitle (${bestClosestPct.roundToInt()}%)"
+                    !topCatName.isNullOrBlank() ->
+                        "⭐ الأعلى إنجازاً: $topCatName (${topCatPct.roundToInt()}%)"
+                    else -> "اضغط لتحديث أرقام أهدافك اليوم"
+                }
+
+                return WidgetSummary(
+                    year = chosenYearObj.optString("year", activeYear),
+                    annualPct = annualPct,
+                    totalGoals = totalGoals,
+                    completedGoals = completedGoals,
+                    closestText = subLine,
+                    slices = slices
+                )
+            } catch (_: Throwable) {
+                return WidgetSummary(
+                    year = defaultYear,
+                    annualPct = 0.0,
+                    totalGoals = 0,
+                    completedGoals = 0,
+                    closestText = "اضغط لفتح أهدافك السنوية",
+                    slices = emptyList()
+                )
+            }
+        }
+
+        private fun renderDonutBitmap(summary: WidgetSummary): Bitmap {
+            val sizePx = 260
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val strokeW = 36f
+            val pad = strokeW / 2f + 10f
+            val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
+
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokeW
+                color = Color.parseColor("#26FFFFFF")
+            }
+            canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+
+            if (summary.slices.isNotEmpty()) {
+                val weights = summary.slices.map {
+                    it.pct.coerceIn(0.0, 120.0).coerceAtLeast(20.0)
+                }
+                val totalW = weights.sum().takeIf { it > 0.0 } ?: 1.0
+                val gapDeg = if (summary.slices.size > 1) 3.0f else 0f
+                var startDeg = -90f
+
+                val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = strokeW
+                    strokeCap = Paint.Cap.BUTT
+                }
+
+                for (i in summary.slices.indices) {
+                    val fullSweep = ((weights[i] / totalW) * 360.0).toFloat()
+                    val drawSweep = max(2.0f, fullSweep - gapDeg)
+                    slicePaint.color = summary.slices[i].color
+                    canvas.drawArc(oval, startDeg + gapDeg / 2f, drawSweep, false, slicePaint)
+                    startDeg += fullSweep
+                }
+            }
+
+            val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                textSize = 44f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val pctStr = String.format(Locale.US, "%.1f%%", summary.annualPct)
+            canvas.drawText(pctStr, sizePx / 2f, sizePx / 2f + 15f, pctPaint)
+
+            return bmp
+        }
+    }
+}

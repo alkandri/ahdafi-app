@@ -500,6 +500,16 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            Center(
+              child: Text(
+                'تواصل مع المطور: alkandri13@gmail.com',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 11.5,
+                ),
+              ),
+            ),
           ],
         );
 
