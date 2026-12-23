@@ -1,0 +1,1078 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'models/goal_models.dart';
+import 'screens/category_detail_screen.dart';
+import 'screens/onboarding_wizard_screen.dart';
+import 'screens/reminders_screen.dart';
+import 'screens/settings_backup_screen.dart';
+import 'services/notification_biometric_service.dart';
+import 'services/storage_backup_service.dart';
+import 'widgets/confetti_overlay.dart';
+import 'widgets/pie_chart_widget.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const AhdafiAnnualGoalsApp());
+}
+
+class AhdafiAnnualGoalsApp extends StatefulWidget {
+  const AhdafiAnnualGoalsApp({super.key});
+
+  @override
+  State<AhdafiAnnualGoalsApp> createState() => _AhdafiAnnualGoalsAppState();
+}
+
+class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
+  final StorageBackupService _storageService = StorageBackupService();
+
+  AppDatabasePayload? _db;
+  bool _isLocked = false;
+  bool _forceShowOnboarding = false;
+  int _activeTabIndex = 0; // 0 = Home, 1 = Reminders, 2 = Settings
+  String? _selectedCategoryId;
+  bool _reorderCategoriesMode = false;
+  CelebrationEvent? _celebrationEvent;
+
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _bootApp();
+  }
+
+  Future<void> _bootApp() async {
+    await NotificationBiometricService.instance.init(
+      onGoalIncrement: _handleQuickIncrementFromNotification,
+    );
+    final loaded = await _storageService.loadDatabase();
+    setState(() {
+      _db = loaded;
+      _isLocked = loaded.biometricLockEnabled;
+    });
+
+    if (loaded.biometricLockEnabled) {
+      _attemptBiometricUnlock();
+    }
+  }
+
+  Future<void> _attemptBiometricUnlock() async {
+    final ok = await NotificationBiometricService.instance
+        .authenticateWithBiometrics();
+    if (ok && mounted) {
+      setState(() => _isLocked = false);
+    }
+  }
+
+  Future<void> _persistAndSync({bool syncNotifications = false}) async {
+    final db = _db;
+    if (db == null) return;
+    await _storageService.saveDatabase(db);
+    if (syncNotifications) {
+      final annualText =
+          '${db.currentYearPlan.annualPercentage(capAt100: db.capAt100).toStringAsFixed(1)}%';
+      await NotificationBiometricService.instance.syncAllReminders(
+        db.reminders,
+        annualPctText: annualText,
+      );
+    }
+  }
+
+  void _handleQuickIncrementFromNotification(String goalId) {
+    final db = _db;
+    if (db == null) return;
+    for (final cat in db.currentYearPlan.categories) {
+      for (final goal in cat.goals) {
+        if (goal.id == goalId) {
+          final prevGoalPct = goal.rawPercentage;
+          final prevCatPct = cat.categoryPercentage(capAt100: true);
+          final step = goal.isDecimal ? 0.1 : 1.0;
+          setState(() {
+            goal.current = ((goal.current + step) * 100).round() / 100.0;
+            goal.updatedAtIso = DateTime.now().toIso8601String();
+          });
+          _persistAndSync();
+          _checkAndTriggerCelebration(
+              cat, goal, prevGoalPct, prevCatPct);
+          return;
+        }
+      }
+    }
+  }
+
+  void _checkAndTriggerCelebration(
+    GoalCategory cat,
+    GoalItem goal,
+    double prevGoalPct,
+    double prevCatTruePct,
+  ) {
+    final nowGoalPct = goal.rawPercentage;
+    final nowCatTruePct = cat.categoryPercentage(capAt100: true);
+
+    if (prevCatTruePct < 100.0 &&
+        nowCatTruePct >= 100.0 &&
+        cat.goals.isNotEmpty) {
+      setState(() {
+        _celebrationEvent = CelebrationEvent(
+          title: 'ما شاء الله! ختمت مجال ${cat.name} بالكامل 100%',
+          subtitle: 'أكملت جميع أهداف هذا المجال بنجاح باهر',
+          isCategoryMilestone: true,
+        );
+      });
+    } else if (prevGoalPct < 100.0 && nowGoalPct >= 100.0) {
+      setState(() {
+        _celebrationEvent = CelebrationEvent(
+          title: 'كفو! حققت الهدف بنجاح 100%',
+          subtitle: 'أتممت: ${goal.title}',
+          isCategoryMilestone: false,
+        );
+      });
+    }
+  }
+
+  Future<void> _restoreFromFile() async {
+    try {
+      final restored = await _storageService.pickAndRestoreBackupFile();
+      if (restored == null) return;
+      await _storageService.saveDatabase(restored);
+      setState(() {
+        _db = restored;
+        _forceShowOnboarding = false;
+        _selectedCategoryId = null;
+        _activeTabIndex = 0;
+      });
+      await _persistAndSync(syncNotifications: true);
+      _messengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text('تمت استعادة جميع أهدافك وسنواتك بنجاح ✅'),
+        ),
+      );
+    } catch (e) {
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('تعذرت استعادة الملف: $e')),
+      );
+    }
+  }
+
+  Future<void> _restoreFromText(String jsonText) async {
+    try {
+      final restored = _storageService.parseAndValidateBackupJson(jsonText);
+      await _storageService.saveDatabase(restored);
+      setState(() {
+        _db = restored;
+        _forceShowOnboarding = false;
+        _selectedCategoryId = null;
+        _activeTabIndex = 0;
+      });
+      await _persistAndSync(syncNotifications: true);
+      _messengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text('تمت استعادة أهدافك من الكود بنجاح ✅'),
+        ),
+      );
+    } catch (e) {
+      _messengerKey.currentState?.showSnackBar(
+        const SnackBar(content: Text('كود النسخة الاحتياطية غير صالح')),
+      );
+    }
+  }
+
+  ThemeData _buildTheme({required bool isDark}) {
+    const seed = Color(0xFF0D9488);
+    if (isDark) {
+      return ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0D1117),
+      );
+    }
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: Brightness.light,
+      ),
+      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final db = _db;
+    final isDark = db?.darkMode ?? true;
+
+    return MaterialApp(
+      title: 'أهدافي السنوية',
+      debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messengerKey,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: _buildTheme(isDark: false),
+      darkTheme: _buildTheme(isDark: true),
+      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+      home: Builder(
+        builder: (ctx) {
+          if (db == null) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (_isLocked) {
+            return _AppLockScreen(
+              expectedPin: db.pinCode,
+              onUnlockSuccess: () => setState(() => _isLocked = false),
+              onRetryBiometric: _attemptBiometricUnlock,
+            );
+          }
+
+          if (!db.onboardingCompleted || _forceShowOnboarding) {
+            return OnboardingWizardScreen(
+              initialYear: db.activeYear,
+              onRestoreFromFile: _restoreFromFile,
+              onRestoreFromText: _restoreFromText,
+              onCompleteOnboarding: ({
+                required String year,
+                required List<GoalCategory> categories,
+                ReminderSchedule? initialReminder,
+              }) async {
+                setState(() {
+                  final existingYrIdx =
+                      db.years.indexWhere((y) => y.year == year);
+                  if (existingYrIdx >= 0) {
+                    if (db.years[existingYrIdx].categories.isEmpty) {
+                      db.years[existingYrIdx].categories = categories;
+                    }
+                  } else {
+                    db.years.add(YearPlan(year: year, categories: categories));
+                  }
+                  db.activeYear = year;
+                  db.onboardingCompleted = true;
+                  _forceShowOnboarding = false;
+                  if (initialReminder != null && db.reminders.isEmpty) {
+                    db.reminders.add(initialReminder);
+                  }
+                });
+                await _persistAndSync(syncNotifications: true);
+              },
+            );
+          }
+
+          return ConfettiCelebrationOverlay(
+            activeEvent: _celebrationEvent,
+            onDismiss: () => setState(() => _celebrationEvent = null),
+            child: _buildMainShell(ctx, db),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainShell(BuildContext context, AppDatabasePayload db) {
+    final plan = db.currentYearPlan;
+    final selectedCat = _selectedCategoryId == null
+        ? null
+        : plan.categories
+            .where((c) => c.id == _selectedCategoryId)
+            .firstOrNull;
+
+    if (_selectedCategoryId != null && selectedCat == null) {
+      _selectedCategoryId = null;
+    }
+
+    return PopScope(
+      canPop: _selectedCategoryId == null && _activeTabIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() {
+          if (_selectedCategoryId != null) {
+            _selectedCategoryId = null;
+          } else {
+            _activeTabIndex = 0;
+          }
+        });
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTopBar(context, db, plan, selectedCat),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: _buildCurrentTabContent(context, db, plan, selectedCat),
+                ),
+              ],
+            ),
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _activeTabIndex,
+          onDestinationSelected: (idx) {
+            setState(() {
+              _activeTabIndex = idx;
+              if (idx == 0) _selectedCategoryId = null;
+            });
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.pie_chart_outline_rounded),
+              selectedIcon: Icon(Icons.pie_chart_rounded),
+              label: 'الرئيسية',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.notifications_none_rounded),
+              selectedIcon: Icon(Icons.notifications_rounded),
+              label: 'الإشعارات',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded),
+              label: 'الإعدادات',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    AppDatabasePayload db,
+    YearPlan plan,
+    GoalCategory? selectedCat,
+  ) {
+    if (_activeTabIndex == 0 && selectedCat != null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _selectedCategoryId = null),
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('رجوع للدائرة'),
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () =>
+                _openCategoryEditorDialog(context, plan, existing: selectedCat),
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('تعديل / مسح المجال'),
+          ),
+        ],
+      );
+    }
+
+    if (_activeTabIndex == 0) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'أهدافي السنوية',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+          ),
+          Row(
+            children: [
+              if (plan.categories.length > 1)
+                IconButton(
+                  tooltip: 'ترتيب المجالات بالسحب',
+                  onPressed: () => setState(
+                      () => _reorderCategoriesMode = !_reorderCategoriesMode),
+                  icon: Icon(
+                    Icons.swap_vert_rounded,
+                    color: _reorderCategoriesMode
+                        ? const Color(0xFF14B8A6)
+                        : null,
+                  ),
+                ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: db.activeYear,
+                    isDense: true,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13.5,
+                    ),
+                    items: db.years
+                        .map(
+                          (y) => DropdownMenuItem(
+                            value: y.year,
+                            child: Text(y.year),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (yr) {
+                      if (yr == null) return;
+                      setState(() {
+                        db.activeYear = yr;
+                        _selectedCategoryId = null;
+                      });
+                      _persistAndSync();
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        _activeTabIndex == 1 ? 'إشعارات المتابعة' : 'الإعدادات والنسخ الاحتياطي',
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+      ),
+    );
+  }
+
+  Widget _buildCurrentTabContent(
+    BuildContext context,
+    AppDatabasePayload db,
+    YearPlan plan,
+    GoalCategory? selectedCat,
+  ) {
+    if (_activeTabIndex == 1) {
+      final annualText =
+          '${plan.annualPercentage(capAt100: db.capAt100).toStringAsFixed(1)}%';
+      return RemindersScreen(
+        reminders: db.reminders,
+        currentYearPlan: plan,
+        annualPctText: annualText,
+        onRemindersChanged: () => _persistAndSync(syncNotifications: true),
+      );
+    }
+
+    if (_activeTabIndex == 2) {
+      return SettingsBackupScreen(
+        db: db,
+        storageService: _storageService,
+        onSettingsChanged: () {
+          setState(() {});
+          _persistAndSync();
+        },
+        onRestoreFromFile: _restoreFromFile,
+        onRestoreFromText: _restoreFromText,
+        onCreateNewYear: (newYear, copyCategories) async {
+          setState(() {
+            final existing =
+                db.years.where((y) => y.year == newYear).firstOrNull;
+            if (existing == null) {
+              final clonedCats = copyCategories
+                  ? plan.categories
+                      .map((c) => c.copy(zeroGoalsForNewYear: true))
+                      .toList()
+                  : <GoalCategory>[];
+              db.years.add(YearPlan(year: newYear, categories: clonedCats));
+            }
+            db.activeYear = newYear;
+            _activeTabIndex = 0;
+            _selectedCategoryId = null;
+          });
+          await _persistAndSync();
+          _messengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text('تم الانتقال إلى سنة $newYear 📅')),
+          );
+        },
+        onReopenOnboardingGuide: () =>
+            setState(() => _forceShowOnboarding = true),
+      );
+    }
+
+    if (selectedCat != null) {
+      return CategoryDetailScreen(
+        category: selectedCat,
+        capAt100: db.capAt100,
+        onDataChanged: () {
+          setState(() {});
+          _persistAndSync();
+        },
+        onGoalProgressUpdated: (goal, prevGoalPct, prevCatTruePct) {
+          _checkAndTriggerCelebration(
+              selectedCat, goal, prevGoalPct, prevCatTruePct);
+        },
+        onEditOrDeleteCategory: () =>
+            _openCategoryEditorDialog(context, plan, existing: selectedCat),
+      );
+    }
+
+    return _buildPieHomeOverview(context, db, plan);
+  }
+
+  ({GoalCategory cat, GoalItem goal, double pct})? _findClosestGoal(
+      YearPlan plan) {
+    ({GoalCategory cat, GoalItem goal, double pct})? best;
+    for (final c in plan.categories) {
+      for (final g in c.goals) {
+        final p = g.rawPercentage;
+        if (p >= 65.0 && p < 100.0) {
+          if (best == null || p > best.pct) {
+            best = (cat: c, goal: g, pct: p);
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  Widget _buildPieHomeOverview(
+    BuildContext context,
+    AppDatabasePayload db,
+    YearPlan plan,
+  ) {
+    final theme = Theme.of(context);
+    final annualPct = plan.annualPercentage(capAt100: db.capAt100);
+    final closest = _findClosestGoal(plan);
+
+    if (_reorderCategoriesMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0D9488).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'اسحب المجالات لترتيبها كما تفضل',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _reorderCategoriesMode = false),
+                  child: const Text('تم'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ReorderableListView.builder(
+              itemCount: plan.categories.length,
+              onReorderItem: (oldIndex, newIndex) {
+                setState(() {
+                  final moved = plan.categories.removeAt(oldIndex);
+                  plan.categories.insert(newIndex, moved);
+                });
+                _persistAndSync();
+              },
+              itemBuilder: (ctx, idx) {
+                final cat = plan.categories[idx];
+                return Card(
+                  key: ValueKey(cat.id),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  child: ListTile(
+                    leading: Icon(cat.iconData, color: cat.color),
+                    title: Text(cat.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    trailing: const Icon(Icons.drag_handle_rounded),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        const SizedBox(height: 4),
+        InteractiveGoalsPieChart(
+          categories: plan.categories,
+          year: plan.year,
+          annualPercentage: annualPct,
+          capAt100: db.capAt100,
+          onCategoryTap: (cat) =>
+              setState(() => _selectedCategoryId = cat.id),
+        ),
+        const SizedBox(height: 14),
+
+        if (closest != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () =>
+                  setState(() => _selectedCategoryId = closest.cat.id),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D9488).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: const Color(0xFF0D9488).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '🔥 قربت تختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'أكمله ‹',
+                      style: TextStyle(
+                        color: Color(0xFF14B8A6),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'اضغط على أي مجال في الدائرة أو القائمة لعرض أهدافه',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+
+        // Clear Full-Width Category Rows with Crisp Colored Vector Icon Right Next to Full Name
+        ...plan.categories.map((cat) {
+          final pct = cat.categoryPercentage(capAt100: db.capAt100);
+          final barRatio = (pct / 100.0).clamp(0.0, 1.0);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => setState(() => _selectedCategoryId = cat.id),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.32),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: theme.dividerColor.withValues(alpha: 0.16),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: cat.color.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: cat.color.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Icon(cat.iconData, color: cat.color, size: 21),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            cat.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: 140,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: barRatio,
+                                minHeight: 5.5,
+                                backgroundColor: theme.colorScheme.surface,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(cat.color),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${pct.toStringAsFixed(cat.iconKey == 'heart' ? 1 : 0)}%',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: () => _openCategoryEditorDialog(context, plan),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('إضافة مجال جديد'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openCategoryEditorDialog(
+    BuildContext context,
+    YearPlan plan, {
+    GoalCategory? existing,
+  }) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    String selectedIconKey = existing?.iconKey ??
+        CategoryIconCatalog
+            .presets[plan.categories.length % CategoryIconCatalog.presets.length]
+            .iconKey;
+    int selectedColor = existing?.colorValue ??
+        CategoryIconCatalog
+            .presets[plan.categories.length % CategoryIconCatalog.presets.length]
+            .colorValue;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                existing == null ? 'إضافة مجال جديد' : 'تعديل أو مسح المجال',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'اسم المجال',
+                  hintText: 'مثال: الصحي أو المالي',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'اختر الأيقونة واللون:',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: CategoryIconCatalog.presets.map((p) {
+                  final active = selectedIconKey == p.iconKey;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(13),
+                    onTap: () => setSheetState(() {
+                      selectedIconKey = p.iconKey;
+                      selectedColor = p.colorValue;
+                    }),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: p.color.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: active ? p.color : Colors.transparent,
+                          width: 2.2,
+                        ),
+                      ),
+                      child: Icon(p.icon, color: p.color, size: 22),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: () {
+                        final name = nameCtrl.text.trim();
+                        if (name.isEmpty) return;
+                        setState(() {
+                          if (existing != null) {
+                            existing.name = name;
+                            existing.iconKey = selectedIconKey;
+                            existing.colorValue = selectedColor;
+                          } else {
+                            plan.categories.add(
+                              GoalCategory(
+                                id: 'cat_${DateTime.now().microsecondsSinceEpoch}',
+                                name: name,
+                                iconKey: selectedIconKey,
+                                colorValue: selectedColor,
+                              ),
+                            );
+                          }
+                        });
+                        _persistAndSync();
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text(
+                        'حفظ المجال',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  if (existing != null) ...[
+                    const SizedBox(width: 10),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: ctx,
+                          builder: (dCtx) => AlertDialog(
+                            title: const Text('تأكيد مسح المجال'),
+                            content: Text(
+                              'هل أنت متأكد من مسح مجال "${existing.name}" بجميع أهدافه؟',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dCtx, false),
+                                child: const Text('إلغاء'),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.redAccent),
+                                onPressed: () => Navigator.pop(dCtx, true),
+                                child: const Text('مسح'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirm != true) return;
+                        if (ctx.mounted) Navigator.pop(ctx);
+
+                        final oldIdx = plan.categories.indexOf(existing);
+                        setState(() {
+                          plan.categories.remove(existing);
+                          if (_selectedCategoryId == existing.id) {
+                            _selectedCategoryId = null;
+                          }
+                        });
+                        _persistAndSync();
+
+                        _messengerKey.currentState?.clearSnackBars();
+                        _messengerKey.currentState?.showSnackBar(
+                          SnackBar(
+                            duration: const Duration(seconds: 5),
+                            content: Text('تم مسح مجال "${existing.name}"'),
+                            action: SnackBarAction(
+                              label: 'تراجع',
+                              onPressed: () {
+                                setState(() {
+                                  plan.categories.insert(
+                                    oldIdx.clamp(0, plan.categories.length),
+                                    existing,
+                                  );
+                                });
+                                _persistAndSync();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('مسح المجال'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppLockScreen extends StatefulWidget {
+  final String expectedPin;
+  final VoidCallback onUnlockSuccess;
+  final VoidCallback onRetryBiometric;
+
+  const _AppLockScreen({
+    required this.expectedPin,
+    required this.onUnlockSuccess,
+    required this.onRetryBiometric,
+  });
+
+  @override
+  State<_AppLockScreen> createState() => _AppLockScreenState();
+}
+
+class _AppLockScreenState extends State<_AppLockScreen> {
+  final TextEditingController _pinCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  void _verifyPin() {
+    if (widget.expectedPin.isEmpty ||
+        _pinCtrl.text.trim() == widget.expectedPin) {
+      widget.onUnlockSuccess();
+    } else {
+      setState(() => _error = 'الرمز غير صحيح');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.fingerprint_rounded,
+                    size: 64,
+                    color: Color(0xFF14B8A6),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'التطبيق محمي بقفل الخصوصية',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: widget.onRetryBiometric,
+                    icon: const Icon(Icons.lock_open_rounded),
+                    label: const Text('فتح بالبصمة / FaceID'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF0D9488),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                  ),
+                  if (widget.expectedPin.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    TextField(
+                      controller: _pinCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      onSubmitted: (_) => _verifyPin(),
+                      decoration: InputDecoration(
+                        labelText: 'أو أدخل رمز PIN الاحتياطي',
+                        errorText: _error,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _verifyPin,
+                      child: const Text('دخول بالرمز'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

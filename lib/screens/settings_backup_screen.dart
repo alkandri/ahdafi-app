@@ -1,0 +1,603 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/goal_models.dart';
+import '../services/storage_backup_service.dart';
+import '../widgets/pie_chart_widget.dart';
+
+class SettingsBackupScreen extends StatefulWidget {
+  final AppDatabasePayload db;
+  final StorageBackupService storageService;
+  final VoidCallback onSettingsChanged;
+  final Future<void> Function() onRestoreFromFile;
+  final Future<void> Function(String jsonText) onRestoreFromText;
+  final Future<void> Function(String newYear, bool copyCurrentCategories)
+      onCreateNewYear;
+  final VoidCallback onReopenOnboardingGuide;
+
+  const SettingsBackupScreen({
+    super.key,
+    required this.db,
+    required this.storageService,
+    required this.onSettingsChanged,
+    required this.onRestoreFromFile,
+    required this.onRestoreFromText,
+    required this.onCreateNewYear,
+    required this.onReopenOnboardingGuide,
+  });
+
+  @override
+  State<SettingsBackupScreen> createState() => _SettingsBackupScreenState();
+}
+
+class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
+  String _formatBackupDate(String? iso) {
+    if (iso == null || iso.isEmpty) return 'لم يتم حفظ نسخة خارجية بعد';
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return 'محفوظة';
+    return '${dt.year}/${dt.month.toString().padLeft(2, '0')}/${dt.day.toString().padLeft(2, '0')}';
+  }
+
+  bool _needsBackupReminder(String? iso) {
+    if (iso == null || iso.isEmpty) return true;
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return true;
+    return DateTime.now().difference(dt).inDays >= 30;
+  }
+
+  void _showPinSetupDialog() {
+    final pinCtrl = TextEditingController(text: widget.db.pinCode);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('رمز PIN الاحتياطي (4 أرقام)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'يُستخدم الرمز لفتح التطبيق مع البصمة أو في حال تعذر قراءة البصمة:',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinCtrl,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'أدخل 4 أرقام',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final pin = pinCtrl.text.trim();
+              setState(() {
+                widget.db.pinCode = pin;
+                widget.db.biometricLockEnabled = true;
+              });
+              widget.onSettingsChanged();
+              Navigator.pop(ctx);
+            },
+            child: const Text('تفعيل القفل'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showTextBackupDialog() {
+    final jsonStr = widget.db.toPrettyJsonString();
+    final pasteCtrl = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 18,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'النسخ والاستعادة السريعة بالنص',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'يمكنك نسخ كود أهدافك والاحتفاظ به في الملاحظات أو إرساله لنفسك بالواتساب، أو لصق كود سابق لاستعادته فوراً:',
+                style: TextStyle(fontSize: 12.5, height: 1.45),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: jsonStr));
+                  widget.db.lastBackupAtIso = DateTime.now().toIso8601String();
+                  widget.onSettingsChanged();
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                  }
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                            'تم نسخ كود النسخة الاحتياطية للحافظة بنجاح 📋'),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('نسخ بياناتي الحالية للحافظة'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 10),
+              TextField(
+                controller: pasteCtrl,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'استعادة من كود منسوخ',
+                  hintText: 'الصق كود النسخة الاحتياطية هنا...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final txt = pasteCtrl.text.trim();
+                  if (txt.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await widget.onRestoreFromText(txt);
+                },
+                icon: const Icon(Icons.download_done_rounded),
+                label: const Text('استعادة البيانات من الكود الملصوق'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showStartNewYearDialog() {
+    final nextYr =
+        ((int.tryParse(widget.db.activeYear) ?? DateTime.now().year) + 1)
+            .toString();
+    final yrCtrl = TextEditingController(text: nextYr);
+    bool copyCategoriesAndGoals = true;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('بدء سنة جديدة 📅'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: yrCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'السنة الجديدة',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'نسخ مجالات وأهداف السنة الحالية مع تصفير الأرقام',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'تبقى سنتك القديمة محفوظة في الأرشيف للمقارنة',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                value: copyCategoriesAndGoals,
+                onChanged: (v) =>
+                    setModalState(() => copyCategoriesAndGoals = v ?? true),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final yr = yrCtrl.text.trim();
+                if (yr.isEmpty) return;
+                Navigator.pop(ctx);
+                await widget.onCreateNewYear(yr, copyCategoriesAndGoals);
+              },
+              child: const Text('إنشاء السنة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showYearWrappedCardDialog() {
+    final boundaryKey = GlobalKey();
+    bool hideGoalCounts = false;
+    final plan = widget.db.currentYearPlan;
+    final annual = plan.annualPercentage(capAt100: widget.db.capAt100);
+    final sortedCats = [...plan.categories]..sort(
+        (a, b) => b
+            .categoryPercentage(capAt100: widget.db.capAt100)
+            .compareTo(a.categoryPercentage(capAt100: widget.db.capAt100)),
+      );
+    final topCat = sortedCats.isNotEmpty ? sortedCats.first : null;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Dialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RepaintBoundary(
+                    key: boundaryKey,
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF111827),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'حصاد أهدافي السنوية • ${plan.year}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Theme(
+                            data: ThemeData.dark(),
+                            child: InteractiveGoalsPieChart(
+                              categories: plan.categories,
+                              year: plan.year,
+                              annualPercentage: annual,
+                              capAt100: widget.db.capAt100,
+                              size: 190,
+                            ),
+                          ),
+                          if (!hideGoalCounts) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              'الأهداف المكتملة: ${plan.completedGoalsCount} من ${plan.totalGoalsCount}',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                          if (topCat != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'أعلى مجال إنجازاً: ${topCat.name} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
+                              style: const TextStyle(
+                                color: Color(0xFF14B8A6),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text(
+                      'إخفاء عدد الأهداف وعرض النسب فقط',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: hideGoalCounts,
+                    onChanged: (v) =>
+                        setModalState(() => hideGoalCounts = v),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF0D9488),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () async {
+                            try {
+                              final boundary = boundaryKey.currentContext
+                                      ?.findRenderObject()
+                                  as RenderRepaintBoundary?;
+                              if (boundary == null) return;
+                              final img =
+                                  await boundary.toImage(pixelRatio: 3.0);
+                              final byteData = await img.toByteData(
+                                  format: ui.ImageByteFormat.png);
+                              if (byteData == null) return;
+                              await widget.storageService.shareSummaryCardPng(
+                                byteData.buffer.asUint8List(),
+                                plan.year,
+                              );
+                            } catch (_) {}
+                          },
+                          icon: const Icon(Icons.share_rounded, size: 18),
+                          label: const Text('حفظ / مشاركة كصورة'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('إغلاق'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final warnBackup = _needsBackupReminder(widget.db.lastBackupAtIso);
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        // 1. BACKUP & RESTORE CARD (Top priority so goals are never lost if phone breaks!)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.36),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: warnBackup
+                  ? Colors.amber.withValues(alpha: 0.5)
+                  : const Color(0xFF0D9488).withValues(alpha: 0.35),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.cloud_upload_rounded,
+                      color: Color(0xFF14B8A6)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'النسخ الاحتياطي والاستعادة (Backup)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'احفظ نسخة خارجية على (Google Drive أو iCloud أو الواتساب لنفسك) حتى لا تضيع أهدافك أبداً لو تعطل الجهاز:',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'آخر نسخة احتياطية: ${_formatBackupDate(widget.db.lastBackupAtIso)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: warnBackup ? Colors.amber : const Color(0xFF10B981),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () async {
+                  await widget.storageService.exportAndShareBackup(widget.db);
+                  setState(() {});
+                },
+                icon: const Icon(Icons.save_alt_rounded, size: 19),
+                label: const Text('حفظ ومشاركة نسخة احتياطية (.json)'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: widget.onRestoreFromFile,
+                icon: const Icon(Icons.restore_page_rounded, size: 19),
+                label: const Text('استعادة أهدافي من ملف نسخة احتياطية'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _showTextBackupDialog,
+                child: const Text(
+                  'نسخ أو لصق كود النسخة الاحتياطية كنص سريع',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        // 2. YEARS, EXCEL EXPORT & YEAR WRAPPED CARD
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.32),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.calendar_month_rounded,
+                    color: Color(0xFF38BDF8)),
+                title: const Text(
+                  'بدء سنة جديدة (نسخ الأهداف وتصفير الأرقام)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _showStartNewYearDialog,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.table_chart_rounded,
+                    color: Color(0xFF10B981)),
+                title: Text(
+                  'تصدير جدول سنة ${widget.db.activeYear} كملف Excel',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => widget.storageService.exportAndShareExcel(
+                  widget.db.currentYearPlan,
+                  capAt100: widget.db.capAt100,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_rounded,
+                    color: Color(0xFFEAB308)),
+                title: const Text(
+                  'بطاقة "حصاد السنة" كصورة للذكرى',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _showYearWrappedCardDialog,
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        // 3. PRIVACY, CALCULATION & DISPLAY PREFERENCES
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.32),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: const Text(
+                  'قفل التطبيق بالبصمة / FaceID',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'حماية خصوصية أهدافك الشخصية والمالية',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: widget.db.biometricLockEnabled,
+                onChanged: (val) {
+                  if (val) {
+                    _showPinSetupDialog();
+                  } else {
+                    setState(() => widget.db.biometricLockEnabled = false);
+                    widget.onSettingsChanged();
+                  }
+                },
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text(
+                  'وضع سقف 100% للهدف الواحد',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'حتى لا يغطي الفائض (+100%) في مجال على نقص مجال آخر',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: widget.db.capAt100,
+                onChanged: (val) {
+                  setState(() => widget.db.capAt100 = val);
+                  widget.onSettingsChanged();
+                },
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text(
+                  'المظهر الداكن (Dark Mode)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                value: widget.db.darkMode,
+                onChanged: (val) {
+                  setState(() => widget.db.darkMode = val);
+                  widget.onSettingsChanged();
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.help_outline_rounded),
+                title: const Text(
+                  'إعادة عرض معالج البداية (خطوة بخطوة)',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                onTap: widget.onReopenOnboardingGuide,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
