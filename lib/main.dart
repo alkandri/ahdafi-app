@@ -567,81 +567,91 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     double pct,
   ) {
     final barRatio = (pct / 100.0).clamp(0.0, 1.0);
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => setState(() => _selectedCategoryId = cat.id),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest
-              .withValues(alpha: 0.32),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: theme.dividerColor.withValues(alpha: 0.16),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: cat.color.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: cat.color.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Icon(cat.iconData, color: cat.color, size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                cat.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.8,
-                ),
+    return LayoutBuilder(
+      builder: (ctx, tileConstraints) {
+        final boxSize =
+            (tileConstraints.maxHeight - 8).clamp(24.0, 34.0);
+        return InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: () => setState(() => _selectedCategoryId = cat.id),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest
+                  .withValues(alpha: 0.32),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.16),
               ),
             ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 44,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: barRatio,
-                  minHeight: 4.5,
-                  backgroundColor: theme.colorScheme.surface,
-                  valueColor: AlwaysStoppedAnimation<Color>(cat.color),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: SizedBox(
-                width: 44,
-                child: Text(
-                  _formatSmartCategoryPct(pct),
-                  textAlign: TextAlign.left,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13.5,
+            child: Row(
+              children: [
+                Container(
+                  width: boxSize,
+                  height: boxSize,
+                  decoration: BoxDecoration(
+                    color: cat.color.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: cat.color.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Icon(
+                    cat.iconData,
+                    color: cat.color,
+                    size: (boxSize * 0.54).clamp(14.0, 18.0),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    cat.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 42,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: barRatio,
+                      minHeight: 4.5,
+                      backgroundColor: theme.colorScheme.surface,
+                      valueColor: AlwaysStoppedAnimation<Color>(cat.color),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: SizedBox(
+                    width: 44,
+                    child: Text(
+                      _formatSmartCategoryPct(pct),
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 17,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -714,9 +724,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     return LayoutBuilder(
       builder: (ctx, constraints) {
         final count = plan.categories.length;
-        // Fit Pie Chart + all categories on ONE single screen without scrolling (up to 8 categories)
-        if (count > 0 && count <= 8 && constraints.maxHeight >= 440) {
-          final chartSize = (constraints.maxHeight * 0.315).clamp(146.0, 196.0);
+        // Fit Pie Chart + all categories on ONE single screen without scrolling (even on zoomed displays!)
+        if (count > 0 && count <= 9 && constraints.maxHeight >= 340) {
+          final chartSize = (constraints.maxHeight * 0.305).clamp(136.0, 192.0);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Column(
