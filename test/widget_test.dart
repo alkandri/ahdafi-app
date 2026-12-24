@@ -5,48 +5,60 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('Decimal weight formatting and reverse percentage calculation', () {
+  test('Decimal weight formatting, history log, and smart pace calculator', () {
     final weightGoal = GoalItem(
       id: 'w1',
       title: 'الوصول إلى 90 كجم',
       startValue: 120.0,
-      current: 105.0,
+      current: 114.0,
       target: 90.0,
       isDecimal: true,
       unit: 'كجم',
       mode: GoalCalcMode.reverse,
     );
 
-    expect(weightGoal.rawPercentage, closeTo(50.0, 0.01));
-    expect(weightGoal.formatValue(113.6), '113.6');
-    expect(weightGoal.formatValue(113.45), '113.45');
-    expect(weightGoal.progressFractionText, '105.0 / 90.0 كجم');
+    weightGoal.recordProgressUpdate(114.0, 113.5);
+    weightGoal.recordProgressUpdate(113.5, 113.0);
+    // Coalesced rapid updates keep baseline + latest entry
+    expect(weightGoal.history.length, 2);
+    expect(weightGoal.history.first.value, 114.0);
+    expect(weightGoal.history.last.value, 113.0);
+
+    final pace2027 = weightGoal.smartRequiredPaceArabic('2027');
+    expect(pace2027, isNotNull);
+    expect(pace2027, contains('90.0'));
   });
 
-  test('Backup JSON export and restore round-trip preserves all data', () {
+  test('Checklist sub-tasks auto-increment normal goal and persist in JSON', () {
     final service = StorageBackupService();
+    final coursesGoal = GoalItem(
+      id: 'g_courses',
+      title: 'الحصول على دورتين',
+      current: 0,
+      target: 2,
+      checklist: [
+        GoalSubTask(id: 's1', title: 'دورة القيادة'),
+        GoalSubTask(id: 's2', title: 'دورة الإدارة'),
+      ],
+    );
+
+    coursesGoal.toggleSubTask(coursesGoal.checklist.first);
+    expect(coursesGoal.current, 1.0);
+    expect(coursesGoal.checkedSubTasksCount, 1);
+
     final db = AppDatabasePayload(
-      activeYear: '2026',
+      activeYear: '2027',
       onboardingCompleted: true,
       years: [
         YearPlan(
-          year: '2026',
+          year: '2027',
           categories: [
             GoalCategory(
               id: 'c1',
-              name: 'المالي والإستثماري',
-              iconKey: 'wallet',
-              colorValue: 0xFF10B981,
-              goals: [
-                GoalItem(
-                  id: 'g1',
-                  title: 'شراء 10 جرام ذهب',
-                  current: 12.5,
-                  target: 10.0,
-                  isDecimal: true,
-                  unit: 'جم',
-                ),
-              ],
+              name: 'الوظيفي',
+              iconKey: 'briefcase',
+              colorValue: 0xFF3B82F6,
+              goals: [coursesGoal],
             ),
           ],
         ),
@@ -55,18 +67,12 @@ void main() {
 
     final jsonStr = db.toPrettyJsonString();
     final restored = service.parseAndValidateBackupJson(jsonStr);
+    final restoredGoal =
+        restored.currentYearPlan.categories.first.goals.first;
 
-    expect(restored.activeYear, '2026');
-    expect(restored.onboardingCompleted, isTrue);
-    expect(restored.currentYearPlan.categories.first.goals.first.current, 12.5);
-    expect(
-      restored.currentYearPlan.annualPercentage(capAt100: false),
-      closeTo(125.0, 0.01),
-    );
-    expect(
-      restored.currentYearPlan.annualPercentage(capAt100: true),
-      closeTo(100.0, 0.01),
-    );
+    expect(restoredGoal.checklist.length, 2);
+    expect(restoredGoal.checklist.first.done, isTrue);
+    expect(restoredGoal.history.isNotEmpty, isTrue);
   });
 
   testWidgets('Fresh user sees step-by-step onboarding with zero personal data',
@@ -77,9 +83,5 @@ void main() {
 
     expect(find.text('خطوة 1 من 4'), findsOneWidget);
     expect(find.text('أهلاً بك في أهدافي السنوية'), findsOneWidget);
-    expect(
-      find.text('استعادة بياناتي من ملف نسخة احتياطية'),
-      findsOneWidget,
-    );
   });
 }

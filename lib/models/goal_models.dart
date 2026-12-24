@@ -133,6 +133,79 @@ class CategoryStylePreset {
   Color get color => Color(colorValue);
 }
 
+class GoalHistoryEntry {
+  String id;
+  double value;
+  double delta;
+  String timestampIso;
+
+  GoalHistoryEntry({
+    required this.id,
+    required this.value,
+    required this.delta,
+    String? timestampIso,
+  }) : timestampIso = timestampIso ?? DateTime.now().toIso8601String();
+
+  GoalHistoryEntry copy() => GoalHistoryEntry(
+        id: id,
+        value: value,
+        delta: delta,
+        timestampIso: timestampIso,
+      );
+
+  String get shortDateText {
+    final dt = DateTime.tryParse(timestampIso);
+    if (dt == null) return '';
+    return '${dt.year}/${dt.month.toString().padLeft(2, '0')}/${dt.day.toString().padLeft(2, '0')}';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'value': value,
+        'delta': delta,
+        'timestampIso': timestampIso,
+      };
+
+  factory GoalHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return GoalHistoryEntry(
+      id: (json['id'] ?? 'h_${DateTime.now().microsecondsSinceEpoch}')
+          .toString(),
+      value: (json['value'] as num?)?.toDouble() ?? 0.0,
+      delta: (json['delta'] as num?)?.toDouble() ?? 0.0,
+      timestampIso: json['timestampIso']?.toString(),
+    );
+  }
+}
+
+class GoalSubTask {
+  String id;
+  String title;
+  bool done;
+
+  GoalSubTask({
+    required this.id,
+    required this.title,
+    this.done = false,
+  });
+
+  GoalSubTask copy() => GoalSubTask(id: id, title: title, done: done);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'done': done,
+      };
+
+  factory GoalSubTask.fromJson(Map<String, dynamic> json) {
+    return GoalSubTask(
+      id: (json['id'] ?? 'st_${DateTime.now().microsecondsSinceEpoch}')
+          .toString(),
+      title: (json['title'] ?? '').toString(),
+      done: json['done'] == true,
+    );
+  }
+}
+
 class GoalItem {
   String id;
   String title;
@@ -144,6 +217,8 @@ class GoalItem {
   double startValue;
   String note;
   String updatedAtIso;
+  List<GoalHistoryEntry> history;
+  List<GoalSubTask> checklist;
 
   GoalItem({
     required this.id,
@@ -156,7 +231,11 @@ class GoalItem {
     this.startValue = 120.0,
     this.note = '',
     String? updatedAtIso,
-  }) : updatedAtIso = updatedAtIso ?? DateTime.now().toIso8601String();
+    List<GoalHistoryEntry>? history,
+    List<GoalSubTask>? checklist,
+  })  : updatedAtIso = updatedAtIso ?? DateTime.now().toIso8601String(),
+        history = history ?? [],
+        checklist = checklist ?? [];
 
   GoalItem copy() => GoalItem(
         id: id,
@@ -169,7 +248,127 @@ class GoalItem {
         startValue: startValue,
         note: note,
         updatedAtIso: updatedAtIso,
+        history: history.map((h) => h.copy()).toList(),
+        checklist: checklist.map((s) => s.copy()).toList(),
       );
+
+  int get checkedSubTasksCount => checklist.where((s) => s.done).length;
+
+  /// Records a progress/weight update in history, coalescing rapid taps within 90 seconds
+  /// and seeding an initial baseline point so the trend chart appears immediately.
+  void recordProgressUpdate(double oldVal, double newVal) {
+    final diff = ((newVal - oldVal) * 100).round() / 100.0;
+    if (diff.abs() < 0.005) return;
+    final now = DateTime.now();
+    updatedAtIso = now.toIso8601String();
+
+    if (history.isEmpty) {
+      final prevTime =
+          now.subtract(const Duration(minutes: 5)).toIso8601String();
+      history.add(
+        GoalHistoryEntry(
+          id: 'h_base_${now.microsecondsSinceEpoch}',
+          value: oldVal,
+          delta: 0.0,
+          timestampIso: prevTime,
+        ),
+      );
+      history.add(
+        GoalHistoryEntry(
+          id: 'h_${now.microsecondsSinceEpoch}',
+          value: newVal,
+          delta: diff,
+          timestampIso: updatedAtIso,
+        ),
+      );
+      return;
+    }
+
+    final last = history.last;
+    final lastTime = DateTime.tryParse(last.timestampIso);
+    if (lastTime != null &&
+        now.difference(lastTime).inSeconds.abs() <= 90 &&
+        history.length >= 2) {
+      last.value = newVal;
+      last.delta = ((last.delta + diff) * 100).round() / 100.0;
+      last.timestampIso = updatedAtIso;
+    } else {
+      history.add(
+        GoalHistoryEntry(
+          id: 'h_${now.microsecondsSinceEpoch}',
+          value: newVal,
+          delta: diff,
+          timestampIso: updatedAtIso,
+        ),
+      );
+      if (history.length > 60) {
+        history.removeAt(0);
+      }
+    }
+  }
+
+  /// Toggles a checklist sub-item and automatically increments/decrements normal goal count.
+  void toggleSubTask(GoalSubTask sub) {
+    sub.done = !sub.done;
+    if (mode == GoalCalcMode.normal) {
+      final prev = current;
+      final step = sub.done ? 1.0 : -1.0;
+      final next = (prev + step) < 0 ? 0.0 : (prev + step);
+      current = next;
+      recordProgressUpdate(prev, next);
+    } else {
+      updatedAtIso = DateTime.now().toIso8601String();
+    }
+  }
+
+  /// Smart required monthly/weekly pace calculator for remaining time in [planYear].
+  String? smartRequiredPaceArabic(String planYear) {
+    if (rawPercentage >= 100.0) return null;
+    final yr = int.tryParse(planYear) ?? DateTime.now().year;
+    final now = DateTime.now();
+    if (yr < now.year) return null;
+
+    final int remainingDays = yr > now.year
+        ? 365
+        : (DateTime(yr, 12, 31)
+                    .difference(DateTime(now.year, now.month, now.day))
+                    .inDays +
+                1)
+            .clamp(1, 365);
+    final double remainingWeeks = (remainingDays / 7.0).clamp(1.0, 52.14);
+    final double remainingMonths = (remainingDays / 30.4375).clamp(0.5, 12.0);
+
+    if (mode == GoalCalcMode.reverse || mode == GoalCalcMode.excelReverse) {
+      if (current <= target) return null;
+      final toLose = current - target;
+      final perMonth = toLose / remainingMonths;
+      final perWeek = toLose / remainingWeeks;
+      final u = unit.trim().isEmpty ? 'كجم' : unit.trim();
+      return '💡 للوصول لـ ${formatValue(target)} $u بنهاية $yr: نزول ${perMonth.toStringAsFixed(1)} $u/شهر (${perWeek.toStringAsFixed(2)}/أسبوع)';
+    }
+
+    if (target <= 1 || current >= target) return null;
+    final remaining = target - current;
+    final u = unit.trim().isEmpty ? '' : ' ${unit.trim()}';
+
+    if (remaining >= remainingWeeks * 0.8) {
+      final perWeek = remaining / remainingWeeks;
+      final rateStr = (perWeek - perWeek.roundToDouble()).abs() < 0.08
+          ? '${perWeek.round()}'
+          : perWeek.toStringAsFixed(1);
+      return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالأسبوع';
+    }
+
+    final perMonth = remaining / remainingMonths;
+    if (perMonth >= 0.45) {
+      final rateStr = (perMonth - perMonth.roundToDouble()).abs() < 0.08
+          ? '${perMonth.round()}'
+          : perMonth.toStringAsFixed(1);
+      return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالشهر';
+    }
+
+    return '💡 باقي لك ${formatValue(remaining)}$u فقط لختم هدف $yr';
+  }
 
   double get rawPercentage {
     if (mode == GoalCalcMode.excelReverse) {
@@ -232,11 +431,36 @@ class GoalItem {
         'startValue': startValue,
         'note': note,
         'updatedAtIso': updatedAtIso,
+        'history': history.map((h) => h.toJson()).toList(),
+        'checklist': checklist.map((s) => s.toJson()).toList(),
       };
 
   factory GoalItem.fromJson(Map<String, dynamic> json) {
+    final parsedHistory = <GoalHistoryEntry>[];
+    final rawHist = json['history'];
+    if (rawHist is List) {
+      for (final h in rawHist) {
+        if (h is Map) {
+          parsedHistory
+              .add(GoalHistoryEntry.fromJson(Map<String, dynamic>.from(h)));
+        }
+      }
+    }
+
+    final parsedChecklist = <GoalSubTask>[];
+    final rawCheck = json['checklist'];
+    if (rawCheck is List) {
+      for (final s in rawCheck) {
+        if (s is Map) {
+          parsedChecklist
+              .add(GoalSubTask.fromJson(Map<String, dynamic>.from(s)));
+        }
+      }
+    }
+
     return GoalItem(
-      id: (json['id'] ?? 'g_${DateTime.now().microsecondsSinceEpoch}').toString(),
+      id: (json['id'] ?? 'g_${DateTime.now().microsecondsSinceEpoch}')
+          .toString(),
       title: (json['title'] ?? 'هدف').toString(),
       current: (json['current'] as num?)?.toDouble() ?? 0.0,
       target: (json['target'] as num?)?.toDouble() ?? 1.0,
@@ -248,6 +472,8 @@ class GoalItem {
           120.0,
       note: (json['note'] ?? '').toString(),
       updatedAtIso: json['updatedAtIso']?.toString(),
+      history: parsedHistory,
+      checklist: parsedChecklist,
     );
   }
 }
@@ -284,6 +510,10 @@ class GoalCategory {
             cloned.startValue = cloned.current;
           } else {
             cloned.current = 0;
+          }
+          cloned.history.clear();
+          for (final sub in cloned.checklist) {
+            sub.done = false;
           }
           cloned.updatedAtIso = DateTime.now().toIso8601String();
         }

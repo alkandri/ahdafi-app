@@ -18,6 +18,7 @@ class SettingsBackupScreen extends StatefulWidget {
   final Future<void> Function(String newYear, bool copyCurrentCategories)
       onCreateNewYear;
   final VoidCallback onReopenOnboardingGuide;
+  final VoidCallback? onOpenQuickReview;
 
   const SettingsBackupScreen({
     super.key,
@@ -28,6 +29,7 @@ class SettingsBackupScreen extends StatefulWidget {
     required this.onRestoreFromText,
     required this.onCreateNewYear,
     required this.onReopenOnboardingGuide,
+    this.onOpenQuickReview,
   });
 
   @override
@@ -488,6 +490,24 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
           ),
           child: Column(
             children: [
+              if (widget.onOpenQuickReview != null) ...[
+                ListTile(
+                  leading: const Icon(Icons.bolt_rounded,
+                      color: Color(0xFFF97316)),
+                  title: const Text(
+                    'الجرد الشهري السريع للأهداف بدقيقة',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  subtitle: const Text(
+                    'مراجعة وتحديث جميع أهدافك ورا بعض بشاشة واحدة',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: widget.onOpenQuickReview,
+                ),
+                const Divider(height: 1),
+              ],
               ListTile(
                 leading: const Icon(Icons.calendar_month_rounded,
                     color: Color(0xFF38BDF8)),
@@ -660,7 +680,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.2.1',
+                    'الإصدار 1.3.0',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/goal_models.dart';
 import 'screens/category_detail_screen.dart';
 import 'screens/onboarding_wizard_screen.dart';
+import 'screens/quick_review_screen.dart';
 import 'screens/reminders_screen.dart';
 import 'screens/settings_backup_screen.dart';
 import 'services/home_widget_service.dart';
@@ -91,16 +92,46 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
           final prevGoalPct = goal.rawPercentage;
           final prevCatPct = cat.categoryPercentage(capAt100: true);
           final step = goal.isDecimal ? 0.1 : 1.0;
+          final oldVal = goal.current;
           setState(() {
             goal.current = ((goal.current + step) * 100).round() / 100.0;
-            goal.updatedAtIso = DateTime.now().toIso8601String();
+            goal.recordProgressUpdate(oldVal, goal.current);
           });
           _persistAndSync();
-          _checkAndTriggerCelebration(
-              cat, goal, prevGoalPct, prevCatPct);
+          _checkAndTriggerCelebration(cat, goal, prevGoalPct, prevCatPct);
           return;
         }
       }
+    }
+  }
+
+  Future<void> _openQuickReview(
+    BuildContext context,
+    AppDatabasePayload db,
+    YearPlan plan,
+  ) async {
+    final updatedCount = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => QuickReviewScreen(
+          yearPlan: plan,
+          capAt100: db.capAt100,
+          onDataChanged: () {
+            setState(() {});
+            _persistAndSync();
+          },
+          onGoalProgressUpdated: (cat, goal, prevGoalPct, prevCatTruePct) {
+            _checkAndTriggerCelebration(
+                cat, goal, prevGoalPct, prevCatTruePct);
+          },
+        ),
+      ),
+    );
+    if (updatedCount != null && updatedCount > 0) {
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: Text('كفو! أنجزت الجرد السريع وحدّثت $updatedCount أهداف ⚡'),
+        ),
+      );
     }
   }
 
@@ -312,7 +343,8 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
                 _buildTopBar(context, db, plan, selectedCat),
                 const SizedBox(height: 10),
                 Expanded(
-                  child: _buildCurrentTabContent(context, db, plan, selectedCat),
+                  child:
+                      _buildCurrentTabContent(context, db, plan, selectedCat),
                 ),
               ],
             ),
@@ -384,10 +416,20 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         children: [
           const Text(
             'أهدافي السنوية',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+            style: TextStyle(fontSize: 18.5, fontWeight: FontWeight.w900),
           ),
           Row(
             children: [
+              if (plan.totalGoalsCount > 0)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'الجرد السريع بدقيقة',
+                  onPressed: () => _openQuickReview(context, db, plan),
+                  icon: const Icon(
+                    Icons.bolt_rounded,
+                    color: Color(0xFFF97316),
+                  ),
+                ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'إضافة مجال جديد',
@@ -490,6 +532,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         },
         onRestoreFromFile: _restoreFromFile,
         onRestoreFromText: _restoreFromText,
+        onOpenQuickReview: plan.totalGoalsCount > 0
+            ? () => _openQuickReview(context, db, plan)
+            : null,
         onCreateNewYear: (newYear, copyCategories) async {
           setState(() {
             final existing =
@@ -519,6 +564,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     if (selectedCat != null) {
       return CategoryDetailScreen(
         category: selectedCat,
+        planYear: plan.year,
         capAt100: db.capAt100,
         onDataChanged: () {
           setState(() {});

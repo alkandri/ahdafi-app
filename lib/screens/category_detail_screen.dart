@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../widgets/goal_sparkline_widget.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
   final GoalCategory category;
+  final String planYear;
   final bool capAt100;
   final VoidCallback onDataChanged;
   final void Function(GoalItem goal, double previousRawPct, double prevCatPct)
@@ -12,6 +14,7 @@ class CategoryDetailScreen extends StatefulWidget {
   const CategoryDetailScreen({
     super.key,
     required this.category,
+    required this.planYear,
     required this.capAt100,
     required this.onDataChanged,
     required this.onGoalProgressUpdated,
@@ -25,29 +28,24 @@ class CategoryDetailScreen extends StatefulWidget {
 class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   bool _reorderMode = false;
 
-  /// Timeline pace check: compares goal completion % with elapsed % of current year
-  String? _timelinePaceHint(GoalItem g) {
-    final pct = g.rawPercentage;
-    if (pct >= 100 || g.target <= 1) return null;
-    final now = DateTime.now();
-    final dayOfYear =
-        now.difference(DateTime(now.year, 1, 1)).inDays + 1;
-    final yearElapsedPct = (dayOfYear / 365.0) * 100.0;
-    if (pct >= yearElapsedPct + 10) {
-      return 'سابق جدول السنة ✅';
-    } else if (yearElapsedPct - pct >= 25) {
-      return 'متأخر عن مسار السنة';
-    }
-    return null;
-  }
-
   void _quickStep(GoalItem goal, double delta) {
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = widget.category.categoryPercentage(capAt100: true);
+    final oldCur = goal.current;
     setState(() {
       final next = ((goal.current + delta) * 100).round() / 100.0;
       goal.current = next < 0 ? 0 : next;
-      goal.updatedAtIso = DateTime.now().toIso8601String();
+      goal.recordProgressUpdate(oldCur, goal.current);
+    });
+    widget.onDataChanged();
+    widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
+  }
+
+  void _toggleInlineSubTask(GoalItem goal, GoalSubTask sub) {
+    final prevGoalPct = goal.rawPercentage;
+    final prevCatPct = widget.category.categoryPercentage(capAt100: true);
+    setState(() {
+      goal.toggleSubTask(sub);
     });
     widget.onDataChanged();
     widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
@@ -81,13 +79,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   void _openGoalBottomSheet({GoalItem? existingGoal, int? existingIndex}) {
     final isEditing = existingGoal != null;
-    final titleCtrl =
-        TextEditingController(text: existingGoal?.title ?? '');
+    final titleCtrl = TextEditingController(text: existingGoal?.title ?? '');
     bool isReverse = existingGoal != null &&
         (existingGoal.mode == GoalCalcMode.reverse ||
             existingGoal.mode == GoalCalcMode.excelReverse);
-    bool keepExcelReverse =
-        existingGoal?.mode == GoalCalcMode.excelReverse;
+    bool keepExcelReverse = existingGoal?.mode == GoalCalcMode.excelReverse;
     bool isDecimal = existingGoal?.isDecimal ?? false;
 
     final currentCtrl = TextEditingController(
@@ -107,6 +103,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     );
     final noteCtrl = TextEditingController(text: existingGoal?.note ?? '');
     final customDeltaCtrl = TextEditingController();
+    final subTaskCtrl = TextEditingController();
+
+    final workingChecklist = existingGoal != null
+        ? existingGoal.checklist.map((s) => s.copy()).toList()
+        : <GoalSubTask>[];
 
     double previousValBeforeZero = existingGoal?.current ?? 0.0;
 
@@ -149,12 +150,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             target: parseNum(targetCtrl, 1),
             startValue: parseNum(startValCtrl, 115),
             isDecimal: isDecimal,
+            unit: isReverse ? 'كجم' : (existingGoal?.unit ?? ''),
             mode: keepExcelReverse
                 ? GoalCalcMode.excelReverse
                 : (isReverse ? GoalCalcMode.reverse : GoalCalcMode.normal),
           );
           final previewPct =
               previewItem.effectivePercentage(capAt100: widget.capAt100);
+          final previewPace =
+              previewItem.smartRequiredPaceArabic(widget.planYear);
 
           return Padding(
             padding: EdgeInsets.only(
@@ -178,7 +182,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -197,7 +201,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   TextField(
                     controller: titleCtrl,
                     decoration: InputDecoration(
@@ -208,7 +212,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
 
                   // Switches for Weight/Reverse and Decimal support
                   Row(
@@ -216,7 +220,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       Expanded(
                         child: CheckboxListTile(
                           dense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 4),
                           title: const Text(
                             'هدف تنازلي (وزن)',
                             style: TextStyle(
@@ -233,7 +238,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       Expanded(
                         child: CheckboxListTile(
                           dense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 4),
                           title: const Text(
                             'كسور عشرية (0.1)',
                             style: TextStyle(
@@ -247,7 +253,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
 
                   // Quick Step / Gram & Kilo Bar + Zero Reset
                   Container(
@@ -385,8 +391,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                 style: FilledButton.styleFrom(
                                   backgroundColor: const Color(0xFF0D9488),
                                   minimumSize: const Size(54, 36),
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
                                 ),
                                 onPressed: () {
                                   final d = double.tryParse(
@@ -460,7 +466,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
 
                   if (isReverse) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: startValCtrl,
                       keyboardType:
@@ -469,7 +475,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         keepExcelReverse = false;
                       }),
                       decoration: InputDecoration(
-                        labelText: 'الوزن عند بداية السنة (لحساب نسبة التقدم 100%)',
+                        labelText:
+                            'الوزن عند بداية السنة (لحساب نسبة التقدم 100%)',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -477,16 +484,224 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     ),
                   ],
 
+                  if (previewPace != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: widget.category.color.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        previewPace,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // FEATURE 4: Sub-steps Checklist inside Goal
                   const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: 0.32),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          '☑️ خطوات فرعية للهدف (تزيد العداد تلقائياً عند التحديد)',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: subTaskCtrl,
+                                onSubmitted: (txt) {
+                                  final clean = txt.trim();
+                                  if (clean.isEmpty) return;
+                                  setSheetState(() {
+                                    workingChecklist.add(
+                                      GoalSubTask(
+                                        id: 'st_${DateTime.now().microsecondsSinceEpoch}',
+                                        title: clean,
+                                      ),
+                                    );
+                                    subTaskCtrl.clear();
+                                  });
+                                },
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText:
+                                      'مثال: اسم كتاب، دورة، أو خطوة...',
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 9),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FilledButton.tonal(
+                              onPressed: () {
+                                final clean = subTaskCtrl.text.trim();
+                                if (clean.isEmpty) return;
+                                setSheetState(() {
+                                  workingChecklist.add(
+                                    GoalSubTask(
+                                      id: 'st_${DateTime.now().microsecondsSinceEpoch}',
+                                      title: clean,
+                                    ),
+                                  );
+                                  subTaskCtrl.clear();
+                                });
+                              },
+                              child: const Text('+ إضافة'),
+                            ),
+                          ],
+                        ),
+                        if (workingChecklist.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          ...workingChecklist.map((sub) {
+                            return Row(
+                              children: [
+                                Checkbox(
+                                  visualDensity: VisualDensity.compact,
+                                  value: sub.done,
+                                  onChanged: (val) {
+                                    final nextDone = val ?? false;
+                                    setSheetState(() {
+                                      sub.done = nextDone;
+                                      if (!isReverse) {
+                                        final cur = parseNum(currentCtrl, 0);
+                                        final stepped =
+                                            nextDone ? cur + 1 : cur - 1;
+                                        currentCtrl.text = fmtSheetNum(
+                                            stepped < 0 ? 0 : stepped);
+                                      }
+                                    });
+                                  },
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    sub.title,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      decoration: sub.done
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.close_rounded,
+                                      size: 16),
+                                  onPressed: () => setSheetState(
+                                    () => workingChecklist.remove(sub),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
                   TextField(
                     controller: noteCtrl,
                     decoration: InputDecoration(
-                      labelText: 'ملاحظات (اختياري — مثلاً أسماء الكتب أو الدورات)',
+                      labelText: 'ملاحظات إضافية (اختياري)',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                   ),
+
+                  // FEATURE 1: Trend Curve & Timestamped History Log
+                  if (isEditing && existingGoal.history.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    GoalTrendSparkline(
+                      history: existingGoal.history,
+                      targetValue: parseNum(targetCtrl, existingGoal.target),
+                      accentColor: widget.category.color,
+                      isDecimal: isDecimal,
+                      unit: existingGoal.unit,
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '🕒 آخر التحديثات المسجلة:',
+                            style: TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          ...existingGoal.history.reversed.take(5).map((h) {
+                            final sign = h.delta > 0 ? '+' : '';
+                            final deltaTxt = h.delta.abs() < 0.005
+                                ? 'البداية'
+                                : '$sign${existingGoal.formatValue(h.delta)}';
+                            final u = existingGoal.unit.isEmpty
+                                ? ''
+                                : ' ${existingGoal.unit}';
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    h.shortDateText,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Theme.of(ctx)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      '${existingGoal.formatValue(h.value)}$u ($deltaTxt)',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   const SizedBox(height: 12),
                   Row(
@@ -506,7 +721,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
 
                   Row(
                     children: [
@@ -533,6 +748,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             if (isEditing) {
                               final g = existingGoal;
                               final prevPct = g.rawPercentage;
+                              final oldCur = g.current;
                               setState(() {
                                 g.title = title;
                                 g.current = cur;
@@ -548,8 +764,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                   g.unit = 'كجم';
                                 }
                                 g.note = noteCtrl.text.trim();
-                                g.updatedAtIso =
-                                    DateTime.now().toIso8601String();
+                                g.checklist = workingChecklist;
+                                if ((cur - oldCur).abs() >= 0.005) {
+                                  g.recordProgressUpdate(oldCur, cur);
+                                } else {
+                                  g.updatedAtIso =
+                                      DateTime.now().toIso8601String();
+                                }
                               });
                               Navigator.pop(ctx);
                               widget.onDataChanged();
@@ -568,7 +789,17 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                     ? GoalCalcMode.reverse
                                     : GoalCalcMode.normal,
                                 note: noteCtrl.text.trim(),
+                                checklist: workingChecklist,
                               );
+                              if (cur > 0) {
+                                created.history.add(
+                                  GoalHistoryEntry(
+                                    id: 'h_init_${DateTime.now().microsecondsSinceEpoch}',
+                                    value: cur,
+                                    delta: 0,
+                                  ),
+                                );
+                              }
                               setState(() {
                                 widget.category.goals.add(created);
                               });
@@ -679,7 +910,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
                 ),
               Text(
-                '${catPct.toStringAsFixed(cat.iconKey == 'heart' ? 1 : 0)}%',
+                '${catPct.toStringAsFixed(cat.iconKey == 'heart' && catPct != catPct.roundToDouble() ? 1 : 0)}%',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
@@ -691,7 +922,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Goals List (Reorderable or Calm Cards)
+        // Goals List
         Expanded(
           child: cat.goals.isEmpty
               ? Center(
@@ -745,7 +976,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         final stepAmt = g.isDecimal ? 0.1 : 1.0;
                         final forgotten =
                             g.daysSinceUpdate >= 18 && g.rawPercentage < 100;
-                        final paceHint = _timelinePaceHint(g);
+                        final smartPace =
+                            g.smartRequiredPaceArabic(widget.planYear);
 
                         return InkWell(
                           borderRadius: BorderRadius.circular(20),
@@ -794,6 +1026,20 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                               ],
                                             ],
                                           ),
+                                          if (smartPace != null)
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.only(top: 3),
+                                              child: Text(
+                                                smartPace,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: theme.colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
                                           if (g.note.isNotEmpty)
                                             Padding(
                                               padding:
@@ -820,19 +1066,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                   color: Colors.amber,
                                                 ),
                                               ),
-                                            )
-                                          else if (paceHint != null)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 3),
-                                              child: Text(
-                                                paceHint,
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
                                             ),
                                         ],
                                       ),
@@ -854,7 +1087,70 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
+
+                                // Inline Interactive Checklist Chips when present!
+                                if (g.checklist.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: g.checklist.map((sub) {
+                                      return InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () =>
+                                            _toggleInlineSubTask(g, sub),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: sub.done
+                                                ? cat.color
+                                                    .withValues(alpha: 0.16)
+                                                : theme.colorScheme.surface,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: sub.done
+                                                  ? cat.color
+                                                  : theme.dividerColor
+                                                      .withValues(alpha: 0.25),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                sub.done
+                                                    ? Icons.check_box_rounded
+                                                    : Icons
+                                                        .check_box_outline_blank_rounded,
+                                                size: 15,
+                                                color: sub.done
+                                                    ? cat.color
+                                                    : theme.colorScheme
+                                                        .onSurfaceVariant,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                sub.title,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  decoration: sub.done
+                                                      ? TextDecoration
+                                                          .lineThrough
+                                                      : null,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+
+                                const SizedBox(height: 10),
                                 Row(
                                   children: [
                                     Expanded(
