@@ -33,16 +33,19 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
     final all = <({GoalCategory cat, GoalItem goal})>[];
     for (final c in widget.yearPlan.categories) {
       for (final g in c.goals) {
+        if (g.isPaused) continue;
         if (!_onlyIncomplete || g.rawPercentage < 100.0) {
           all.add((cat: c, goal: g));
         }
       }
     }
     if (all.isEmpty && _onlyIncomplete) {
-      // Fallback to showing all goals if every single goal is already 100%+
+      // Fallback to showing all active goals if every single active goal is already 100%+
       for (final c in widget.yearPlan.categories) {
         for (final g in c.goals) {
-          all.add((cat: c, goal: g));
+          if (!g.isPaused) {
+            all.add((cat: c, goal: g));
+          }
         }
       }
     }

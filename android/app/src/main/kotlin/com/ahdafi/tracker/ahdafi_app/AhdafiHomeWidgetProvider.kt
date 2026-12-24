@@ -286,8 +286,11 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                         var goalSum = 0.0
                         val gCount = goalsArr?.length() ?: 0
                         if (goalsArr != null && gCount > 0) {
+                            var activeGoalCount = 0
                             for (j in 0 until gCount) {
                                 val g = goalsArr.optJSONObject(j) ?: continue
+                                if (g.optBoolean("isPaused", false)) continue
+                                activeGoalCount++
                                 totalGoals++
                                 val cur = g.optDouble("current", 0.0)
                                 val tgt = g.optDouble("target", 1.0)
@@ -318,12 +321,16 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                                 }
                                 goalSum += effPct
                             }
-                            val catPct = goalSum / gCount
-                            activeCatPcts.add(catPct)
-                            slices.add(SliceInfo(colorInt, catPct))
-                            if (catPct > topCatPct) {
-                                topCatPct = catPct
-                                topCatName = catName
+                            if (activeGoalCount > 0) {
+                                val catPct = goalSum / activeGoalCount
+                                activeCatPcts.add(catPct)
+                                slices.add(SliceInfo(colorInt, catPct))
+                                if (catPct > topCatPct) {
+                                    topCatPct = catPct
+                                    topCatName = catName
+                                }
+                            } else {
+                                slices.add(SliceInfo(colorInt, 0.0))
                             }
                         } else {
                             slices.add(SliceInfo(colorInt, 0.0))

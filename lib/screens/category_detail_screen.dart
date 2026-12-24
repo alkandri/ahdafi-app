@@ -32,11 +32,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   void _quickStep(GoalItem goal, double delta) {
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = widget.category.categoryPercentage(capAt100: true);
-    final oldCur = goal.current;
+    final oldVal = goal.current;
     setState(() {
       final next = ((goal.current + delta) * 100).round() / 100.0;
       goal.current = next < 0 ? 0 : next;
-      goal.recordProgressUpdate(oldCur, goal.current);
+      goal.recordProgressUpdate(oldVal, goal.current);
     });
     widget.onDataChanged();
     widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
@@ -50,6 +50,19 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     });
     widget.onDataChanged();
     widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
+  }
+
+  void _toggleGoalPaused(GoalItem goal) {
+    setState(() {
+      goal.isPaused = !goal.isPaused;
+    });
+    widget.onDataChanged();
+    showAppSnackBar(
+      context,
+      message: goal.isPaused
+          ? 'تم تجميد الهدف "${goal.title}" مؤقتاً (خارج الحسبة) ⏸️'
+          : 'تم إعادة تفعيل الهدف "${goal.title}" ▶️',
+    );
   }
 
   void _deleteGoalWithUndo(int index, GoalItem removed) {
@@ -82,6 +95,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             existingGoal.mode == GoalCalcMode.excelReverse);
     bool keepExcelReverse = existingGoal?.mode == GoalCalcMode.excelReverse;
     bool isDecimal = existingGoal?.isDecimal ?? false;
+    bool isPaused = existingGoal?.isPaused ?? false;
 
     final currentCtrl = TextEditingController(
       text: existingGoal != null
@@ -96,16 +110,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     final startValCtrl = TextEditingController(
       text: existingGoal != null
           ? existingGoal.formatValue(existingGoal.startValue)
-          : '115.0',
+          : '95.0',
     );
     final noteCtrl = TextEditingController(text: existingGoal?.note ?? '');
-    final customDeltaCtrl = TextEditingController();
     final subTaskCtrl = TextEditingController();
 
     final workingChecklist = existingGoal != null
         ? existingGoal.checklist.map((s) => s.copy()).toList()
         : <GoalSubTask>[];
 
+    bool showChecklistSection = workingChecklist.isNotEmpty;
+    bool showNoteSection = (existingGoal?.note ?? '').trim().isNotEmpty;
+    bool showHistorySection = false;
     double previousValBeforeZero = existingGoal?.current ?? 0.0;
 
     showModalBottomSheet(
@@ -113,10 +129,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final theme = Theme.of(ctx);
+
           double parseNum(TextEditingController c, double fallback) =>
               double.tryParse(c.text.trim()) ?? fallback;
 
@@ -145,7 +163,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             title: titleCtrl.text,
             current: parseNum(currentCtrl, 0),
             target: parseNum(targetCtrl, 1),
-            startValue: parseNum(startValCtrl, 115),
+            startValue: parseNum(startValCtrl, 95),
             isDecimal: isDecimal,
             unit: isReverse ? 'كجم' : (existingGoal?.unit ?? ''),
             mode: keepExcelReverse
@@ -154,15 +172,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           );
           final previewPct =
               previewItem.effectivePercentage(capAt100: widget.capAt100);
-          final previewPace =
-              previewItem.smartRequiredPaceArabic(widget.planYear);
 
           return Padding(
             padding: EdgeInsets.only(
               left: 20,
               right: 20,
-              top: 14,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 18,
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -171,39 +187,70 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 40,
+                      width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Theme.of(ctx).dividerColor,
+                        color: theme.dividerColor,
                         borderRadius: BorderRadius.circular(99),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+
+                  // 1. Clean Header
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        isEditing
-                            ? 'تعديل الهدف أو الرقم'
-                            : 'هدف جديد في ${widget.category.name}',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
+                      Expanded(
+                        child: Text(
+                          isEditing
+                              ? 'تعديل الهدف'
+                              : 'هدف جديد في ${widget.category.name}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
+                      if (isEditing)
+                        Container(
+                          margin: const EdgeInsets.only(left: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isPaused
+                                ? Colors.amber.withValues(alpha: 0.16)
+                                : widget.category.color.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            isPaused
+                                ? '⏸️ مؤجل'
+                                : '${previewPct.toStringAsFixed(isDecimal ? 1 : 0)}%',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              color: isPaused
+                                  ? Colors.amber
+                                  : widget.category.color,
+                            ),
+                          ),
+                        ),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
                         onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(Icons.close_rounded, size: 21),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
+
+                  // 2. Goal Title Input
                   TextField(
                     controller: titleCtrl,
                     decoration: InputDecoration(
+                      isDense: true,
                       labelText: 'اسم الهدف',
-                      hintText: 'مثال: الوصول إلى 90 كجم أو قراءة كتب',
+                      hintText: 'مثال: قراءة كتب أو الوصول إلى 85 كجم',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -211,120 +258,121 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Switches for Weight/Reverse and Decimal support
-                  Row(
+                  // 3. Compact Single-Row Mode Chips
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      Expanded(
-                        child: CheckboxListTile(
-                          dense: true,
-                          contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 4),
-                          title: const Text(
-                            'هدف تنازلي (وزن)',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700),
-                          ),
-                          value: isReverse,
-                          onChanged: (v) => setSheetState(() {
-                            isReverse = v ?? false;
-                            keepExcelReverse = false;
-                            if (isReverse) isDecimal = true;
-                          }),
-                        ),
+                      _ModePillChip(
+                        label: 'هدف عادي',
+                        selected: !isReverse,
+                        activeColor: const Color(0xFF0D9488),
+                        onTap: () => setSheetState(() {
+                          isReverse = false;
+                          keepExcelReverse = false;
+                        }),
                       ),
-                      Expanded(
-                        child: CheckboxListTile(
-                          dense: true,
-                          contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 4),
-                          title: const Text(
-                            'كسور عشرية (0.1)',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700),
-                          ),
-                          value: isDecimal,
-                          onChanged: (v) => setSheetState(() {
-                            isDecimal = v ?? false;
-                          }),
-                        ),
+                      _ModePillChip(
+                        label: 'وزن (تنازلي)',
+                        selected: isReverse,
+                        activeColor: const Color(0xFF0D9488),
+                        onTap: () => setSheetState(() {
+                          if (!isReverse) {
+                            isReverse = true;
+                            keepExcelReverse = false;
+                            isDecimal = true;
+                            if (!isEditing &&
+                                parseNum(currentCtrl, 0) == 0 &&
+                                parseNum(targetCtrl, 10) == 10) {
+                              startValCtrl.text = '95.0';
+                              currentCtrl.text = '95.0';
+                              targetCtrl.text = '85.0';
+                            }
+                          }
+                        }),
+                      ),
+                      _ModePillChip(
+                        label: 'كسور 0.1',
+                        selected: isDecimal,
+                        activeColor: const Color(0xFF0D9488),
+                        onTap: () => setSheetState(() {
+                          isDecimal = !isDecimal;
+                        }),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
 
-                  // Quick Step / Gram & Kilo Bar + Zero Reset
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              isDecimal
-                                  ? 'تعديل بالغرام والكيلو (0.1 = 100 غرام)'
-                                  : 'إضافة سريعة على الرقم',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(50, 26),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () {
-                                previousValBeforeZero =
-                                    parseNum(currentCtrl, 0);
-                                setSheetState(() {
-                                  keepExcelReverse = false;
-                                  currentCtrl.text = isDecimal ? '0.0' : '0';
-                                });
-                              },
-                              child: const Text(
-                                'تصفير الرقم (0)',
-                                style: TextStyle(
-                                    color: Colors.redAccent,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        if (isDecimal)
-                          Row(
-                            children: [
-                              for (final step in [
-                                -1.0,
-                                -0.5,
-                                -0.1,
-                                0.1,
-                                0.5,
-                                1.0
-                              ])
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 2),
-                                    child: OutlinedButton(
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 8),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                  // 4. Compact Quick Increment Bar (ONLY shown when editing an existing goal!)
+                  if (isEditing) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isDecimal)
+                            Row(
+                              children: [
+                                for (final step in [
+                                  -1.0,
+                                  -0.5,
+                                  -0.1,
+                                  0.1,
+                                  0.5,
+                                  1.0
+                                ])
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 2),
+                                      child: OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 6),
+                                          minimumSize: const Size(0, 32),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(9),
+                                          ),
                                         ),
+                                        onPressed: () =>
+                                            adjustField(currentCtrl, step),
+                                        child: Directionality(
+                                          textDirection: TextDirection.ltr,
+                                          child: Text(
+                                            step > 0
+                                                ? '+${step.toStringAsFixed(1)}'
+                                                : step.toStringAsFixed(1),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            )
+                          else
+                            Row(
+                              children: [
+                                for (final step in [1.0, 5.0, 10.0, -1.0])
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 6),
+                                    child: FilledButton.tonal(
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(42, 32),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
                                       ),
                                       onPressed: () =>
                                           adjustField(currentCtrl, step),
@@ -332,98 +380,72 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                         textDirection: TextDirection.ltr,
                                         child: Text(
                                           step > 0
-                                              ? '+${step.toStringAsFixed(1)}'
-                                              : step.toStringAsFixed(1),
+                                              ? '+${step.round()}'
+                                              : '${step.round()}',
                                           style: const TextStyle(
-                                            fontSize: 11,
                                             fontWeight: FontWeight.w800,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          )
-                        else
-                          Row(
-                            children: [
-                              for (final step in [1.0, 5.0, 10.0])
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 6),
-                                  child: FilledButton.tonal(
-                                    style: FilledButton.styleFrom(
-                                      minimumSize: const Size(46, 36),
+                                const Spacer(),
+                                if (previousValBeforeZero > 0 &&
+                                    parseNum(currentCtrl, 0) == 0)
+                                  TextButton(
+                                    style: TextButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 10),
+                                          horizontal: 6),
+                                      minimumSize: const Size(0, 30),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    onPressed: () =>
-                                        adjustField(currentCtrl, step),
-                                    child: Text(
-                                      '+${step.round()}',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800),
+                                    onPressed: () => setSheetState(() {
+                                      currentCtrl.text =
+                                          fmtSheetNum(previousValBeforeZero);
+                                    }),
+                                    child: const Text(
+                                      'تراجع',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                  )
+                                else
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6),
+                                      minimumSize: const Size(0, 30),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () {
+                                      previousValBeforeZero =
+                                          parseNum(currentCtrl, 0);
+                                      setSheetState(() {
+                                        keepExcelReverse = false;
+                                        currentCtrl.text =
+                                            isDecimal ? '0.0' : '0';
+                                      });
+                                    },
+                                    child: const Text(
+                                      'تصفير',
+                                      style: TextStyle(
+                                        color: Colors.redAccent,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              Expanded(
-                                child: TextField(
-                                  controller: customDeltaCtrl,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                          decimal: true, signed: true),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: 'رقم...',
-                                    contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 9),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
-                                  minimumSize: const Size(54, 36),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10),
-                                ),
-                                onPressed: () {
-                                  final d = double.tryParse(
-                                      customDeltaCtrl.text.trim());
-                                  if (d == null || d == 0) return;
-                                  adjustField(currentCtrl, d);
-                                  customDeltaCtrl.clear();
-                                },
-                                child: const Text('إضافة',
-                                    style: TextStyle(fontSize: 12)),
-                              ),
-                            ],
-                          ),
-                        if (previousValBeforeZero > 0 &&
-                            parseNum(currentCtrl, 0) == 0)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: () => setSheetState(() {
-                                currentCtrl.text =
-                                    fmtSheetNum(previousValBeforeZero);
-                              }),
-                              child: const Text(
-                                'تراجع عن التصفير',
-                                style: TextStyle(fontSize: 11.5),
-                              ),
+                              ],
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                  ],
 
-                  // Direct Current & Target Number Inputs
+                  // 5. Side-by-side Current & Target Number Inputs
                   Row(
                     children: [
                       Expanded(
@@ -433,6 +455,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               decimal: true),
                           onChanged: (_) => setSheetState(() {}),
                           decoration: InputDecoration(
+                            isDense: true,
                             labelText: isReverse
                                 ? 'الوزن الحالي (كجم)'
                                 : 'اللي واصل له (الحالي)',
@@ -442,7 +465,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
                           controller: targetCtrl,
@@ -450,9 +473,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               decimal: true),
                           onChanged: (_) => setSheetState(() {}),
                           decoration: InputDecoration(
-                            labelText: isReverse
-                                ? 'الوزن المطلوب'
-                                : 'المطلوب (المستهدف)',
+                            isDense: true,
+                            labelText:
+                                isReverse ? 'الوزن المطلوب' : 'المطلوب (المستهدف)',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -472,8 +495,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         keepExcelReverse = false;
                       }),
                       decoration: InputDecoration(
-                        labelText:
-                            'الوزن عند بداية السنة (لحساب نسبة التقدم 100%)',
+                        isDense: true,
+                        labelText: 'الوزن عند البداية (كجم)',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -481,52 +504,92 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     ),
                   ],
 
-                  if (previewPace != null) ...[
+                  // 6. Optional Feature Toggle Pills (Collapsed by default so there's ZERO clutter!)
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _OptionalTogglePill(
+                        label: workingChecklist.isEmpty
+                            ? '+ خطوات فرعية'
+                            : '☑️ الخطوات (${workingChecklist.length})',
+                        active: showChecklistSection,
+                        onTap: () => setSheetState(
+                          () => showChecklistSection = !showChecklistSection,
+                        ),
+                      ),
+                      _OptionalTogglePill(
+                        label: noteCtrl.text.trim().isEmpty
+                            ? '+ ملاحظة'
+                            : '📝 ملاحظة',
+                        active: showNoteSection,
+                        onTap: () => setSheetState(
+                          () => showNoteSection = !showNoteSection,
+                        ),
+                      ),
+                      if (isEditing)
+                        _OptionalTogglePill(
+                          label: isPaused ? '⏸️ مؤجل مؤقتاً' : '⏸️ تجميد مؤقت',
+                          active: isPaused,
+                          activeColor: Colors.amber,
+                          onTap: () =>
+                              setSheetState(() => isPaused = !isPaused),
+                        ),
+                    ],
+                  ),
+
+                  // Optional Section A: Checklist
+                  if (showChecklistSection) ...[
                     const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: widget.category.color.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Text(
-                        previewPace,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-
-                  // FEATURE 4: Sub-steps Checklist inside Goal
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.32),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          '☑️ خطوات فرعية للهدف (تزيد العداد تلقائياً عند التحديد)',
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: subTaskCtrl,
-                                onSubmitted: (txt) {
-                                  final clean = txt.trim();
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: subTaskCtrl,
+                                  onSubmitted: (txt) {
+                                    final clean = txt.trim();
+                                    if (clean.isEmpty) return;
+                                    setSheetState(() {
+                                      workingChecklist.add(
+                                        GoalSubTask(
+                                          id: 'st_${DateTime.now().microsecondsSinceEpoch}',
+                                          title: clean,
+                                        ),
+                                      );
+                                      subTaskCtrl.clear();
+                                    });
+                                  },
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    hintText: 'أضف خطوة فرعية أو عنوان كتاب...',
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 9),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 36),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12),
+                                ),
+                                onPressed: () {
+                                  final clean = subTaskCtrl.text.trim();
                                   if (clean.isEmpty) return;
                                   setSheetState(() {
                                     workingChecklist.add(
@@ -538,188 +601,182 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                     subTaskCtrl.clear();
                                   });
                                 },
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  hintText:
-                                      'مثال: اسم كتاب، دورة، أو خطوة...',
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 9),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                ),
+                                child: const Text('إضافة',
+                                    style: TextStyle(fontSize: 12)),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            FilledButton.tonal(
-                              onPressed: () {
-                                final clean = subTaskCtrl.text.trim();
-                                if (clean.isEmpty) return;
-                                setSheetState(() {
-                                  workingChecklist.add(
-                                    GoalSubTask(
-                                      id: 'st_${DateTime.now().microsecondsSinceEpoch}',
-                                      title: clean,
-                                    ),
-                                  );
-                                  subTaskCtrl.clear();
-                                });
-                              },
-                              child: const Text('+ إضافة'),
-                            ),
-                          ],
-                        ),
-                        if (workingChecklist.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          ...workingChecklist.map((sub) {
-                            return Row(
-                              children: [
-                                Checkbox(
-                                  visualDensity: VisualDensity.compact,
-                                  value: sub.done,
-                                  onChanged: (val) {
-                                    final nextDone = val ?? false;
-                                    setSheetState(() {
-                                      sub.done = nextDone;
-                                      if (!isReverse) {
-                                        final cur = parseNum(currentCtrl, 0);
-                                        final stepped =
-                                            nextDone ? cur + 1 : cur - 1;
-                                        currentCtrl.text = fmtSheetNum(
-                                            stepped < 0 ? 0 : stepped);
-                                      }
-                                    });
-                                  },
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    sub.title,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      decoration: sub.done
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.close_rounded,
-                                      size: 16),
-                                  onPressed: () => setSheetState(
-                                    () => workingChecklist.remove(sub),
-                                  ),
-                                ),
-                              ],
-                            );
-                          }),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: noteCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'ملاحظات إضافية (اختياري)',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-
-                  // FEATURE 1: Trend Curve & Timestamped History Log
-                  if (isEditing && existingGoal.history.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    GoalTrendSparkline(
-                      history: existingGoal.history,
-                      targetValue: parseNum(targetCtrl, existingGoal.target),
-                      accentColor: widget.category.color,
-                      isDecimal: isDecimal,
-                      unit: existingGoal.unit,
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Theme.of(ctx)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '🕒 آخر التحديثات المسجلة:',
-                            style: TextStyle(
-                                fontSize: 11.5, fontWeight: FontWeight.w800),
+                            ],
                           ),
-                          const SizedBox(height: 4),
-                          ...existingGoal.history.reversed.take(5).map((h) {
-                            final sign = h.delta > 0 ? '+' : '';
-                            final deltaTxt = h.delta.abs() < 0.005
-                                ? 'البداية'
-                                : '$sign${existingGoal.formatValue(h.delta)}';
-                            final u = existingGoal.unit.isEmpty
-                                ? ''
-                                : ' ${existingGoal.unit}';
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                          if (workingChecklist.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            ...workingChecklist.map((sub) {
+                              return Row(
                                 children: [
-                                  Text(
-                                    h.shortDateText,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Theme.of(ctx)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
+                                  Checkbox(
+                                    visualDensity: VisualDensity.compact,
+                                    value: sub.done,
+                                    onChanged: (val) {
+                                      final nextDone = val ?? false;
+                                      setSheetState(() {
+                                        sub.done = nextDone;
+                                        if (!isReverse) {
+                                          final cur = parseNum(currentCtrl, 0);
+                                          final stepped =
+                                              nextDone ? cur + 1 : cur - 1;
+                                          currentCtrl.text = fmtSheetNum(
+                                              stepped < 0 ? 0 : stepped);
+                                        }
+                                      });
+                                    },
                                   ),
-                                  Directionality(
-                                    textDirection: TextDirection.ltr,
+                                  Expanded(
                                     child: Text(
-                                      '${existingGoal.formatValue(h.value)}$u ($deltaTxt)',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
+                                      sub.title,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        decoration: sub.done
+                                            ? TextDecoration.lineThrough
+                                            : null,
                                       ),
                                     ),
                                   ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.close_rounded,
+                                        size: 16),
+                                    onPressed: () => setSheetState(
+                                      () => workingChecklist.remove(sub),
+                                    ),
+                                  ),
                                 ],
-                              ),
-                            );
-                          }),
+                              );
+                            }),
+                          ],
                         ],
                       ),
                     ),
                   ],
 
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'نسبة الإنجاز المحسوبة:',
-                        style: TextStyle(fontSize: 12.5),
+                  // Optional Section B: Note
+                  if (showNoteSection) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: noteCtrl,
+                      onChanged: (_) => setSheetState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: 'ملاحظة على الهدف',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
-                      Text(
-                        '${previewPct.toStringAsFixed(isDecimal ? 1 : 0)}%',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: widget.category.color,
+                    ),
+                  ],
+
+                  // Optional Section C: Collapsible Trend Curve & History Log (Edit Mode Only)
+                  if (isEditing && existingGoal.history.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => setSheetState(
+                        () => showHistorySection = !showHistorySection,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.26),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: theme.dividerColor.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '📈 منحنى التقدم وسجل التواريخ (${existingGoal.history.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Icon(
+                              showHistorySection
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (showHistorySection) ...[
+                      const SizedBox(height: 8),
+                      GoalTrendSparkline(
+                        history: existingGoal.history,
+                        targetValue: parseNum(targetCtrl, existingGoal.target),
+                        accentColor: widget.category.color,
+                        isDecimal: isDecimal,
+                        unit: existingGoal.unit,
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ...existingGoal.history.reversed.take(5).map((h) {
+                              final sign = h.delta > 0 ? '+' : '';
+                              final deltaTxt = h.delta.abs() < 0.005
+                                  ? 'البداية'
+                                  : '$sign${existingGoal.formatValue(h.delta)}';
+                              final u = existingGoal.unit.isEmpty
+                                  ? ''
+                                  : ' ${existingGoal.unit}';
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      h.shortDateText,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Text(
+                                        '${existingGoal.formatValue(h.value)}$u ($deltaTxt)',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
+                  ],
 
+                  const SizedBox(height: 16),
+
+                  // 7. Save & Delete Action Row
                   Row(
                     children: [
                       Expanded(
@@ -727,7 +784,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFF0D9488),
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 13.5),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
@@ -738,7 +795,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                 : titleCtrl.text.trim();
                             final cur = parseNum(currentCtrl, 0);
                             final tgt = parseNum(targetCtrl, 1);
-                            final stVal = parseNum(startValCtrl, 115);
+                            final stVal = parseNum(startValCtrl, 95);
                             final prevCatPct = widget.category
                                 .categoryPercentage(capAt100: true);
 
@@ -752,6 +809,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                 g.target = tgt <= 0 ? 1 : tgt;
                                 g.startValue = stVal;
                                 g.isDecimal = isDecimal;
+                                g.isPaused = isPaused;
                                 g.mode = keepExcelReverse
                                     ? GoalCalcMode.excelReverse
                                     : (isReverse
@@ -771,8 +829,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               });
                               Navigator.pop(ctx);
                               widget.onDataChanged();
-                              widget.onGoalProgressUpdated(
-                                  g, prevPct, prevCatPct);
+                              if (!g.isPaused) {
+                                widget.onGoalProgressUpdated(
+                                    g, prevPct, prevCatPct);
+                              }
                             } else {
                               final created = GoalItem(
                                 id: 'g_${DateTime.now().microsecondsSinceEpoch}',
@@ -806,9 +866,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                   created, 0.0, prevCatPct);
                             }
                           },
-                          child: const Text(
-                            'حفظ',
-                            style: TextStyle(
+                          child: Text(
+                            isEditing ? 'حفظ التعديلات' : 'حفظ الهدف',
+                            style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 15),
                           ),
                         ),
@@ -819,7 +879,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.redAccent,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 16, vertical: 13.5),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
@@ -828,7 +888,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             Navigator.pop(ctx);
                             _deleteGoalWithUndo(existingIndex, existingGoal);
                           },
-                          child: const Text('مسح الهدف'),
+                          child: const Text('مسح'),
                         ),
                       ],
                     ],
@@ -847,6 +907,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     final theme = Theme.of(context);
     final cat = widget.category;
     final catPct = cat.categoryPercentage(capAt100: widget.capAt100);
+    final pausedCount = cat.goals.where((g) => g.isPaused).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -886,7 +947,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                     Text(
-                      '${cat.goals.length} أهداف في هذا المجال',
+                      pausedCount > 0
+                          ? '${cat.activeGoals.length} نشط • $pausedCount مؤجل'
+                          : '${cat.goals.length} أهداف في هذا المجال',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -971,230 +1034,282 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             g.effectivePercentage(capAt100: widget.capAt100);
                         final barRatio = (pct / 100.0).clamp(0.0, 1.0);
                         final stepAmt = g.isDecimal ? 0.1 : 1.0;
-                        final forgotten =
-                            g.daysSinceUpdate >= 18 && g.rawPercentage < 100;
+                        final forgotten = !g.isPaused &&
+                            g.daysSinceUpdate >= 18 &&
+                            g.rawPercentage < 100;
                         final smartPace =
                             g.smartRequiredPaceArabic(widget.planYear);
 
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: () => _openGoalBottomSheet(
-                            existingGoal: g,
-                            existingIndex: idx,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.32),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color:
-                                    theme.dividerColor.withValues(alpha: 0.18),
-                              ),
+                        return Opacity(
+                          opacity: g.isPaused ? 0.72 : 1.0,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => _openGoalBottomSheet(
+                              existingGoal: g,
+                              existingIndex: idx,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.32),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: g.isPaused
+                                      ? Colors.amber.withValues(alpha: 0.35)
+                                      : theme.dividerColor
+                                          .withValues(alpha: 0.18),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    g.title,
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 14.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (!g.isPaused &&
+                                                    g.rawPercentage >= 100) ...[
+                                                  const SizedBox(width: 6),
+                                                  const Text('🏅',
+                                                      style: TextStyle(
+                                                          fontSize: 13)),
+                                                ],
+                                              ],
+                                            ),
+                                            if (g.isPaused)
+                                              const Padding(
+                                                padding:
+                                                    EdgeInsets.only(top: 3),
                                                 child: Text(
-                                                  g.title,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 14.5,
+                                                  '⏸️ مؤجل مؤقتاً (مستبعد من حسبة النسبة)',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.amber,
+                                                  ),
+                                                ),
+                                              )
+                                            else if (smartPace != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 3),
+                                                child: Text(
+                                                  smartPace,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
                                                   ),
                                                 ),
                                               ),
-                                              if (g.rawPercentage >= 100) ...[
-                                                const SizedBox(width: 6),
-                                                const Text('🏅',
-                                                    style: TextStyle(
-                                                        fontSize: 13)),
-                                              ],
-                                            ],
-                                          ),
-                                          if (smartPace != null)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 3),
-                                              child: Text(
-                                                smartPace,
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
+                                            if (g.note.isNotEmpty)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 3),
+                                                child: Text(
+                                                  '📝 ${g.note}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          if (g.note.isNotEmpty)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 3),
-                                              child: Text(
-                                                '📝 ${g.note}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
+                                            if (forgotten)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 3),
+                                                child: Text(
+                                                  '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: Colors.amber,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          if (forgotten)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 3),
-                                              child: Text(
-                                                '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
-                                                style: const TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: Colors.amber,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: theme.colorScheme.surface,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 12.5,
+                                          ],
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-
-                                // Inline Interactive Checklist Chips when present!
-                                if (g.checklist.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: g.checklist.map((sub) {
-                                      return InkWell(
-                                        borderRadius: BorderRadius.circular(10),
-                                        onTap: () =>
-                                            _toggleInlineSubTask(g, sub),
-                                        child: Container(
+                                      if (g.isPaused)
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 4),
+                                            minimumSize: const Size(0, 28),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              _toggleGoalPaused(g),
+                                          child: const Text(
+                                            'تفعيل ▶️',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF14B8A6),
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 4),
+                                              horizontal: 10, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: sub.done
-                                                ? cat.color
-                                                    .withValues(alpha: 0.16)
-                                                : theme.colorScheme.surface,
+                                            color: theme.colorScheme.surface,
                                             borderRadius:
                                                 BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: sub.done
-                                                  ? cat.color
-                                                  : theme.dividerColor
-                                                      .withValues(alpha: 0.25),
+                                          ),
+                                          child: Text(
+                                            '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 12.5,
                                             ),
                                           ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                sub.done
-                                                    ? Icons.check_box_rounded
-                                                    : Icons
-                                                        .check_box_outline_blank_rounded,
-                                                size: 15,
+                                        ),
+                                    ],
+                                  ),
+
+                                  // Inline Interactive Checklist Chips when present!
+                                  if (!g.isPaused &&
+                                      g.checklist.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: g.checklist.map((sub) {
+                                        return InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          onTap: () =>
+                                              _toggleInlineSubTask(g, sub),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: sub.done
+                                                  ? cat.color
+                                                      .withValues(alpha: 0.16)
+                                                  : theme.colorScheme.surface,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
                                                 color: sub.done
                                                     ? cat.color
-                                                    : theme.colorScheme
-                                                        .onSurfaceVariant,
+                                                    : theme.dividerColor
+                                                        .withValues(
+                                                            alpha: 0.25),
                                               ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                sub.title,
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  decoration: sub.done
-                                                      ? TextDecoration
-                                                          .lineThrough
-                                                      : null,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  sub.done
+                                                      ? Icons.check_box_rounded
+                                                      : Icons
+                                                          .check_box_outline_blank_rounded,
+                                                  size: 15,
+                                                  color: sub.done
+                                                      ? cat.color
+                                                      : theme.colorScheme
+                                                          .onSurfaceVariant,
                                                 ),
-                                              ),
-                                            ],
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  sub.title,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    decoration: sub.done
+                                                        ? TextDecoration
+                                                            .lineThrough
+                                                        : null,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(99),
-                                        child: LinearProgressIndicator(
-                                          value: barRatio,
-                                          minHeight: 8,
-                                          backgroundColor:
-                                              theme.colorScheme.surface,
-                                          valueColor:
-                                              AlwaysStoppedAnimation<Color>(
-                                            pct < 0
-                                                ? Colors.redAccent
-                                                : cat.color,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    _MiniStepBtn(
-                                      label: g.isDecimal ? '-0.1' : '-',
-                                      backgroundColor:
-                                          theme.colorScheme.surface,
-                                      textColor: theme.colorScheme.onSurface,
-                                      onTap: () => _quickStep(g, -stepAmt),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
-                                      child: Text(
-                                        g.progressFractionText,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                    _MiniStepBtn(
-                                      label: g.isDecimal ? '+0.1' : '+',
-                                      backgroundColor: cat.color,
-                                      textColor: Colors.white,
-                                      onTap: () => _quickStep(g, stepAmt),
+                                        );
+                                      }).toList(),
                                     ),
                                   ],
-                                ),
-                              ],
+
+                                  if (!g.isPaused) ...[
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(99),
+                                            child: LinearProgressIndicator(
+                                              value: barRatio,
+                                              minHeight: 8,
+                                              backgroundColor:
+                                                  theme.colorScheme.surface,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                pct < 0
+                                                    ? Colors.redAccent
+                                                    : cat.color,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        _MiniStepBtn(
+                                          label: g.isDecimal ? '-0.1' : '-',
+                                          backgroundColor:
+                                              theme.colorScheme.surface,
+                                          textColor:
+                                              theme.colorScheme.onSurface,
+                                          onTap: () => _quickStep(g, -stepAmt),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8),
+                                          child: Text(
+                                            g.progressFractionText,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ),
+                                        _MiniStepBtn(
+                                          label: g.isDecimal ? '+0.1' : '+',
+                                          backgroundColor: cat.color,
+                                          textColor: Colors.white,
+                                          onTap: () => _quickStep(g, stepAmt),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -1217,6 +1332,96 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ModePillChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  const _ModePillChip({
+    required this.label,
+    required this.selected,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(11),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? activeColor : theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: selected
+                ? activeColor
+                : theme.dividerColor.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: selected
+                ? Colors.white
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionalTogglePill extends StatelessWidget {
+  final String label;
+  final bool active;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  const _OptionalTogglePill({
+    required this.label,
+    required this.active,
+    this.activeColor = const Color(0xFF0D9488),
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? activeColor.withValues(alpha: 0.14)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active
+                ? activeColor
+                : theme.dividerColor.withValues(alpha: 0.38),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active ? activeColor : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }

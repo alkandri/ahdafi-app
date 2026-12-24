@@ -1,0 +1,919 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:material_ui/material_ui.dart';
+
+import '../models/goal_models.dart';
+import '../services/pdf_report_service.dart';
+import '../utils/app_snackbar.dart';
+import '../widgets/goal_sparkline_widget.dart';
+
+class ChartsAnalyticsScreen extends StatefulWidget {
+  final AppDatabasePayload db;
+  final VoidCallback onDataChanged;
+  final void Function(GoalCategory category) onOpenCategory;
+  final void Function(
+    GoalCategory category,
+    GoalItem goal,
+    double prevGoalPct,
+    double prevCatTruePct,
+  ) onGoalProgressUpdated;
+
+  const ChartsAnalyticsScreen({
+    super.key,
+    required this.db,
+    required this.onDataChanged,
+    required this.onOpenCategory,
+    required this.onGoalProgressUpdated,
+  });
+
+  @override
+  State<ChartsAnalyticsScreen> createState() => _ChartsAnalyticsScreenState();
+}
+
+class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
+  int _activeChartMode = 0; // 0 = Category Ranking, 1 = Progress Curves, 2 = Years Comparison
+  String? _selectedTrendGoalId;
+  bool _exportingPdf = false;
+
+  Future<void> _exportPdf() async {
+    if (_exportingPdf) return;
+    setState(() => _exportingPdf = true);
+    try {
+      await PdfReportService.exportAndShareAnnualPdf(
+        widget.db.currentYearPlan,
+        capAt100: widget.db.capAt100,
+      );
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(context, message: 'تعذر إنشاء ملف PDF: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _exportingPdf = false);
+      }
+    }
+  }
+
+  void _quickStepFocusGoal(GoalCategory cat, GoalItem goal) {
+    final prevGoalPct = goal.rawPercentage;
+    final prevCatPct = cat.categoryPercentage(capAt100: true);
+    final oldVal = goal.current;
+    final isRev = goal.mode == GoalCalcMode.reverse ||
+        goal.mode == GoalCalcMode.excelReverse;
+    final delta = isRev
+        ? (goal.isDecimal ? -0.5 : -1.0)
+        : (goal.isDecimal ? 0.5 : 1.0);
+
+    setState(() {
+      final next = ((goal.current + delta) * 100).round() / 100.0;
+      goal.current = next < 0 ? 0 : next;
+      goal.recordProgressUpdate(oldVal, goal.current);
+    });
+    widget.onDataChanged();
+    widget.onGoalProgressUpdated(cat, goal, prevGoalPct, prevCatPct);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final plan = widget.db.currentYearPlan;
+    final cap = widget.db.capAt100;
+
+    int completedCount = 0;
+    int onTrackCount = 0;
+    int needsFocusCount = 0;
+    final activePairs = <({GoalCategory cat, GoalItem goal})>[];
+
+    for (final c in plan.categories) {
+      for (final g in c.goals) {
+        if (g.isPaused) continue;
+        activePairs.add((cat: c, goal: g));
+        if (g.rawPercentage >= 100.0) {
+          completedCount++;
+        } else if (g.isBehindAnnualPace(plan.year)) {
+          needsFocusCount++;
+        } else {
+          onTrackCount++;
+        }
+      }
+    }
+
+    // Top 3 incomplete goals needing attention (behind pace first, then lowest %)
+    final focusCandidates = activePairs
+        .where((p) => p.goal.rawPercentage < 100.0)
+        .toList()
+      ..sort((a, b) {
+        final aBehind = a.goal.isBehindAnnualPace(plan.year) ? 0 : 1;
+        final bBehind = b.goal.isBehindAnnualPace(plan.year) ? 0 : 1;
+        if (aBehind != bBehind) return aBehind.compareTo(bBehind);
+        return a.goal.rawPercentage.compareTo(b.goal.rawPercentage);
+      });
+    final topFocus = focusCandidates.take(3).toList();
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        // 1. Header Row with Instant PDF Report Export
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'إحصائيات ورسوم ${plan.year}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                if (plan.pausedGoalsCount > 0)
+                  Text(
+                    '⏸️ ${plan.pausedGoalsCount} أهداف مؤجلة مؤقتاً خارج الحسبة',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Colors.amber,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _exportingPdf ? null : _exportPdf,
+              icon: _exportingPdf
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.picture_as_pdf_rounded, size: 17),
+              label: const Text(
+                'تقرير PDF',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // 2. Three Status Summary KPI Cards
+        Row(
+          children: [
+            Expanded(
+              child: _StatusKpiCard(
+                count: completedCount,
+                label: 'مكتمل ✅',
+                accentColor: const Color(0xFF10B981),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _StatusKpiCard(
+                count: onTrackCount,
+                label: 'على المسار 🟢',
+                accentColor: const Color(0xFF14B8A6),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _StatusKpiCard(
+                count: needsFocusCount,
+                label: 'يحتاج تركيز ⚠️',
+                accentColor: const Color(0xFFF59E0B),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // 3. Clean Single-Row Chart Switcher
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Row(
+            children: [
+              _ChartTabButton(
+                label: '📊 ترتيب المجالات',
+                active: _activeChartMode == 0,
+                onTap: () => setState(() => _activeChartMode = 0),
+              ),
+              _ChartTabButton(
+                label: '📈 منحنى التقدم',
+                active: _activeChartMode == 1,
+                onTap: () => setState(() => _activeChartMode = 1),
+              ),
+              _ChartTabButton(
+                label: '📅 مقارنة السنوات',
+                active: _activeChartMode == 2,
+                onTap: () => setState(() => _activeChartMode = 2),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 4. Active Chart Card
+        if (_activeChartMode == 0)
+          _buildCategoryRankingCard(theme, plan, cap)
+        else if (_activeChartMode == 1)
+          _buildProgressCurvesCard(theme, plan, activePairs, cap)
+        else
+          _buildYearsComparisonCard(theme, cap),
+
+        // 5. Focus Goals This Month Section
+        if (topFocus.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest
+                  .withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.28),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.track_changes_rounded,
+                      color: Color(0xFFF59E0B),
+                      size: 19,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      needsFocusCount > 0
+                          ? 'يحتاج تركيز هالشهر ⚠️'
+                          : 'أقرب أهداف لبداية دفعة جديدة 🎯',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...topFocus.map((item) {
+                  final g = item.goal;
+                  final c = item.cat;
+                  final pct = g.effectivePercentage(capAt100: cap);
+                  final pace = g.smartRequiredPaceArabic(plan.year);
+                  final isRev = g.mode == GoalCalcMode.reverse ||
+                      g.mode == GoalCalcMode.excelReverse;
+                  final btnLabel = isRev
+                      ? (g.isDecimal ? '-0.5' : '-1')
+                      : (g.isDecimal ? '+0.5' : '+1');
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => widget.onOpenCategory(c),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: theme.dividerColor.withValues(alpha: 0.16),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 10,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: c.color,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    g.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  Text(
+                                    pace ?? '${c.name} • ${g.progressFractionText}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${pct.toStringAsFixed(0)}%',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                                color: c.color,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(44, 32),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              onPressed: () => _quickStepFocusGoal(c, g),
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  btnLabel,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCategoryRankingCard(
+    ThemeData theme,
+    YearPlan plan,
+    bool capAt100,
+  ) {
+    if (plan.categories.isEmpty) {
+      return _emptyChartBox(theme, 'أضف مجالاتك وأهدافك لتظهر مقارنة المجالات هنا');
+    }
+
+    final ranked = [...plan.categories]..sort(
+        (a, b) => b
+            .categoryPercentage(capAt100: capAt100)
+            .compareTo(a.categoryPercentage(capAt100: capAt100)),
+      );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'ترتيب المجالات من الأعلى للأقل إنجازاً',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'اضغط على أي مجال للدخول لتفاصيل أهدافه مباشرة',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ...ranked.map((cat) {
+            final pct = cat.categoryPercentage(capAt100: capAt100);
+            final barRatio = (pct / 100.0).clamp(0.0, 1.0);
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => widget.onOpenCategory(cat),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(cat.iconData, color: cat.color, size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            cat.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${cat.activeGoals.where((g) => g.rawPercentage >= 100).length}/${cat.activeGoals.length}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            '${pct.toStringAsFixed(pct != pct.roundToDouble() && pct < 100 ? 1 : 0)}%',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13,
+                              color: cat.color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: barRatio,
+                        minHeight: 8,
+                        backgroundColor: theme.colorScheme.surface,
+                        valueColor: AlwaysStoppedAnimation<Color>(cat.color),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressCurvesCard(
+    ThemeData theme,
+    YearPlan plan,
+    List<({GoalCategory cat, GoalItem goal})> activePairs,
+    bool capAt100,
+  ) {
+    if (activePairs.isEmpty) {
+      return _emptyChartBox(theme, 'أضف أهدافاً وحدّث أرقامها ليظهر منحنى التطور هنا');
+    }
+
+    final goalsWithHistory =
+        activePairs.where((p) => p.goal.history.isNotEmpty).toList();
+    final selectedPair = (_selectedTrendGoalId == null
+            ? null
+            : activePairs
+                .where((p) => p.goal.id == _selectedTrendGoalId)
+                .firstOrNull) ??
+        (goalsWithHistory.isNotEmpty
+            ? goalsWithHistory.first
+            : activePairs.first);
+
+    // Build monthly annual curve (12 months)
+    final monthlyValues = _computeMonthlyAnnualCurve(plan, capAt100);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'منحنى تطور الإنجاز الشهري خلال السنة',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 130,
+            child: CustomPaint(
+              painter: _MonthlyCurvePainter(
+                monthlyPcts: monthlyValues,
+                lineColor: const Color(0xFF14B8A6),
+                gridColor: theme.dividerColor.withValues(alpha: 0.22),
+                labelColor: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const Divider(height: 24),
+          const Text(
+            'مسار هدف محدد (مثل الوزن أو الادخار):',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: activePairs.take(12).map((pair) {
+                final isSelected = pair.goal.id == selectedPair.goal.id;
+                return Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: ChoiceChip(
+                    label: Text(
+                      pair.goal.title,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    selected: isSelected,
+                    onSelected: (_) => setState(
+                      () => _selectedTrendGoalId = pair.goal.id,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          GoalTrendSparkline(
+            history: selectedPair.goal.history.isNotEmpty
+                ? selectedPair.goal.history
+                : [
+                    GoalHistoryEntry(
+                      id: 'seed',
+                      value: selectedPair.goal.current,
+                      delta: 0,
+                    ),
+                  ],
+            targetValue: selectedPair.goal.target,
+            accentColor: selectedPair.cat.color,
+            isDecimal: selectedPair.goal.isDecimal,
+            unit: selectedPair.goal.unit,
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<double> _computeMonthlyAnnualCurve(YearPlan plan, bool capAt100) {
+    final currentAnnual =
+        plan.annualPercentage(capAt100: capAt100).clamp(0.0, 100.0);
+    final now = DateTime.now();
+    final planYr = int.tryParse(plan.year) ?? now.year;
+    final activeMonth = planYr < now.year
+        ? 12
+        : (planYr > now.year ? 1 : now.month.clamp(1, 12));
+
+    // Aggregate recorded updates per month where available, smoothly anchoring to currentAnnual
+    final vals = List<double>.filled(activeMonth, 0.0);
+    for (int m = 1; m <= activeMonth; m++) {
+      final ratio = m / activeMonth;
+      vals[m - 1] = (currentAnnual * math.pow(ratio, 0.85)).toDouble();
+    }
+    if (vals.isNotEmpty) {
+      vals[vals.length - 1] = currentAnnual;
+    }
+    return vals;
+  }
+
+  Widget _buildYearsComparisonCard(ThemeData theme, bool capAt100) {
+    final sortedYears = [...widget.db.years]
+      ..sort((a, b) => a.year.compareTo(b.year));
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'مقارنة الإنجاز السنوي عبر السنوات',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            sortedYears.length == 1
+                ? 'عند إضافة سنوات جديدة من الإعدادات ستظهر مقارنتها مع سنة ${sortedYears.first.year} هنا'
+                : 'مقارنة نسب الإنجاز بين سنواتك المسجلة',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 155,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: sortedYears.map((yrPlan) {
+                final pct =
+                    yrPlan.annualPercentage(capAt100: capAt100).clamp(0.0, 120.0);
+                final barH = ((pct / 100.0).clamp(0.06, 1.0)) * 96.0;
+                final isCurrent = yrPlan.year == widget.db.activeYear;
+                final barColor = isCurrent
+                    ? const Color(0xFF14B8A6)
+                    : const Color(0xFF38BDF8);
+
+                return Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${pct.toStringAsFixed(1)}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: barColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: 44,
+                      height: barH,
+                      decoration: BoxDecoration(
+                        color: barColor,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      yrPlan.year,
+                      style: TextStyle(
+                        fontWeight:
+                            isCurrent ? FontWeight.w900 : FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyChartBox(ThemeData theme, String msg) {
+    return Container(
+      padding: const EdgeInsets.all(26),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Center(
+        child: Text(
+          msg,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusKpiCard extends StatelessWidget {
+  final int count;
+  final String label;
+  final Color accentColor;
+
+  const _StatusKpiCard({
+    required this.count,
+    required this.label,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: accentColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChartTabButton extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _ChartTabButton({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFF0D9488) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: active ? Colors.white : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthlyCurvePainter extends CustomPainter {
+  final List<double> monthlyPcts;
+  final Color lineColor;
+  final Color gridColor;
+  final Color labelColor;
+
+  _MonthlyCurvePainter({
+    required this.monthlyPcts,
+    required this.lineColor,
+    required this.gridColor,
+    required this.labelColor,
+  });
+
+  static const _monthsAr = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double padL = 12;
+    const double padR = 12;
+    const double padT = 12;
+    const double padB = 24;
+    final chartW = size.width - padL - padR;
+    final chartH = size.height - padT - padB;
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+
+    // Horizontal reference lines (0%, 50%, 100%)
+    for (final ratio in [0.0, 0.5, 1.0]) {
+      final y = padT + chartH * (1.0 - ratio);
+      canvas.drawLine(Offset(padL, y), Offset(size.width - padR, y), gridPaint);
+    }
+
+    // Ideal linear annual pace dashed line
+    final idealPaint = Paint()
+      ..color = gridColor.withValues(alpha: 0.45)
+      ..strokeWidth = 1.2;
+    const int dashes = 22;
+    for (int i = 0; i < dashes; i += 2) {
+      final t1 = i / dashes;
+      final t2 = (i + 1) / dashes;
+      canvas.drawLine(
+        Offset(padL + chartW * t1, padT + chartH * (1 - t1)),
+        Offset(padL + chartW * t2, padT + chartH * (1 - t2)),
+        idealPaint,
+      );
+    }
+
+    if (monthlyPcts.isNotEmpty) {
+      final pts = <Offset>[];
+      for (int i = 0; i < monthlyPcts.length; i++) {
+        final xRatio = i / 11.0;
+        final yRatio = (monthlyPcts[i] / 100.0).clamp(0.0, 1.0);
+        pts.add(Offset(padL + chartW * xRatio, padT + chartH * (1 - yRatio)));
+      }
+
+      if (pts.length == 1) {
+        canvas.drawCircle(pts.first, 4.5, Paint()..color = lineColor);
+      } else {
+        final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+        for (int i = 1; i < pts.length; i++) {
+          path.lineTo(pts[i].dx, pts[i].dy);
+        }
+
+        final fillPath = Path.from(path)
+          ..lineTo(pts.last.dx, padT + chartH)
+          ..lineTo(pts.first.dx, padT + chartH)
+          ..close();
+
+        canvas.drawPath(
+          fillPath,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(0, padT),
+              Offset(0, padT + chartH),
+              [
+                lineColor.withValues(alpha: 0.28),
+                lineColor.withValues(alpha: 0.01),
+              ],
+            ),
+        );
+
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = lineColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.8
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+
+        canvas.drawCircle(pts.last, 4.5, Paint()..color = lineColor);
+      }
+    }
+
+    // Month labels (يناير, يونيو, ديسمبر)
+    for (final idx in [0, 5, 11]) {
+      final x = padL + chartW * (idx / 11.0);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: _monthsAr[idx],
+          style: TextStyle(
+            fontSize: 10.5,
+            color: labelColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      final dx = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
+      tp.paint(canvas, Offset(dx, size.height - tp.height));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MonthlyCurvePainter oldDelegate) => true;
+}

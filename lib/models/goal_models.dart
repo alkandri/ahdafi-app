@@ -216,6 +216,7 @@ class GoalItem {
   String unit;
   double startValue;
   String note;
+  bool isPaused;
   String updatedAtIso;
   List<GoalHistoryEntry> history;
   List<GoalSubTask> checklist;
@@ -230,6 +231,7 @@ class GoalItem {
     this.unit = '',
     this.startValue = 120.0,
     this.note = '',
+    this.isPaused = false,
     String? updatedAtIso,
     List<GoalHistoryEntry>? history,
     List<GoalSubTask>? checklist,
@@ -247,6 +249,7 @@ class GoalItem {
         unit: unit,
         startValue: startValue,
         note: note,
+        isPaused: isPaused,
         updatedAtIso: updatedAtIso,
         history: history.map((h) => h.copy()).toList(),
         checklist: checklist.map((s) => s.copy()).toList(),
@@ -323,7 +326,7 @@ class GoalItem {
 
   /// Smart required monthly/weekly pace calculator for remaining time in [planYear].
   String? smartRequiredPaceArabic(String planYear) {
-    if (rawPercentage >= 100.0) return null;
+    if (isPaused || rawPercentage >= 100.0) return null;
     final yr = int.tryParse(planYear) ?? DateTime.now().year;
     final now = DateTime.now();
     if (yr < now.year) return null;
@@ -368,6 +371,24 @@ class GoalItem {
     }
 
     return '💡 باقي لك ${formatValue(remaining)}$u فقط لختم هدف $yr';
+  }
+
+  /// Checks whether an active goal is lagging behind the expected calendar pace for [planYear].
+  bool isBehindAnnualPace(String planYear) {
+    if (isPaused || rawPercentage >= 100.0) return false;
+    final yr = int.tryParse(planYear) ?? DateTime.now().year;
+    final now = DateTime.now();
+    if (yr < now.year) return true;
+    if (yr > now.year) return rawPercentage < 0.0;
+    final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays + 1;
+    final expectedPct = (dayOfYear / 365.0) * 100.0;
+    if (expectedPct >= 10.0 && rawPercentage + 10.0 < expectedPct) {
+      return true;
+    }
+    if (daysSinceUpdate >= 21 && rawPercentage < 85.0) {
+      return true;
+    }
+    return false;
   }
 
   double get rawPercentage {
@@ -430,6 +451,7 @@ class GoalItem {
         'unit': unit,
         'startValue': startValue,
         'note': note,
+        'isPaused': isPaused,
         'updatedAtIso': updatedAtIso,
         'history': history.map((h) => h.toJson()).toList(),
         'checklist': checklist.map((s) => s.toJson()).toList(),
@@ -471,6 +493,7 @@ class GoalItem {
           (json['startVal'] as num?)?.toDouble() ??
           120.0,
       note: (json['note'] ?? '').toString(),
+      isPaused: json['isPaused'] == true,
       updatedAtIso: json['updatedAtIso']?.toString(),
       history: parsedHistory,
       checklist: parsedChecklist,
@@ -496,6 +519,8 @@ class GoalCategory {
   Color get color => Color(colorValue);
   IconData get iconData => CategoryIconCatalog.iconFor(iconKey);
 
+  List<GoalItem> get activeGoals => goals.where((g) => !g.isPaused).toList();
+
   GoalCategory copy({bool zeroGoalsForNewYear = false}) {
     return GoalCategory(
       id: id,
@@ -511,6 +536,7 @@ class GoalCategory {
           } else {
             cloned.current = 0;
           }
+          cloned.isPaused = false;
           cloned.history.clear();
           for (final sub in cloned.checklist) {
             sub.done = false;
@@ -523,12 +549,13 @@ class GoalCategory {
   }
 
   double categoryPercentage({required bool capAt100}) {
-    if (goals.isEmpty) return 0.0;
-    final total = goals.fold<double>(
+    final active = activeGoals;
+    if (active.isEmpty) return 0.0;
+    final total = active.fold<double>(
       0.0,
       (sum, g) => sum + g.effectivePercentage(capAt100: capAt100),
     );
-    return total / goals.length;
+    return total / active.length;
   }
 
   Map<String, dynamic> toJson() => {
@@ -584,7 +611,8 @@ class YearPlan {
   }) : categories = categories ?? [];
 
   double annualPercentage({required bool capAt100}) {
-    final activeCats = categories.where((c) => c.goals.isNotEmpty).toList();
+    final activeCats =
+        categories.where((c) => c.activeGoals.isNotEmpty).toList();
     if (activeCats.isEmpty) return 0.0;
     final sum = activeCats.fold<double>(
       0.0,
@@ -596,10 +624,18 @@ class YearPlan {
   int get totalGoalsCount =>
       categories.fold<int>(0, (sum, c) => sum + c.goals.length);
 
+  int get activeGoalsCount =>
+      categories.fold<int>(0, (sum, c) => sum + c.activeGoals.length);
+
+  int get pausedGoalsCount => categories.fold<int>(
+        0,
+        (sum, c) => sum + c.goals.where((g) => g.isPaused).length,
+      );
+
   int get completedGoalsCount => categories.fold<int>(
         0,
         (sum, c) =>
-            sum + c.goals.where((g) => g.rawPercentage >= 100.0).length,
+            sum + c.activeGoals.where((g) => g.rawPercentage >= 100.0).length,
       );
 
   Map<String, dynamic> toJson() => {

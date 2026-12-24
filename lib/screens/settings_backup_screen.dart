@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/goal_models.dart';
 import '../services/home_widget_service.dart';
+import '../services/pdf_report_service.dart';
 import '../services/storage_backup_service.dart';
 import '../utils/app_snackbar.dart';
 import '../widgets/pie_chart_widget.dart';
@@ -535,6 +536,36 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               const Divider(height: 1),
               ListTile(
+                leading: const Icon(Icons.picture_as_pdf_rounded,
+                    color: Color(0xFFF43F5E)),
+                title: Text(
+                  'تصدير التقرير السنوي لسنة ${widget.db.activeYear} كملف PDF',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'تقرير رسمي ملون يشمل الدائرة وترتيب المجالات وجدول الأهداف',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  try {
+                    await PdfReportService.exportAndShareAnnualPdf(
+                      widget.db.currentYearPlan,
+                      capAt100: widget.db.capAt100,
+                    );
+                  } catch (e) {
+                    if (context.mounted) {
+                      showAppSnackBar(
+                        context,
+                        message: 'تعذر إنشاء ملف PDF: $e',
+                      );
+                    }
+                  }
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
                 leading: const Icon(Icons.auto_awesome_rounded,
                     color: Color(0xFFEAB308)),
                 title: const Text(
@@ -656,7 +687,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.4.0',
+                    'الإصدار 1.5.0',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

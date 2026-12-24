@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models/goal_models.dart';
 import 'screens/category_detail_screen.dart';
+import 'screens/charts_analytics_screen.dart';
 import 'screens/onboarding_wizard_screen.dart';
 import 'screens/quick_review_screen.dart';
 import 'screens/reminders_screen.dart';
@@ -354,8 +355,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTopBar(context, db, plan, selectedCat),
-                const SizedBox(height: 10),
+                if (_activeTabIndex != 1) ...[
+                  _buildTopBar(context, db, plan, selectedCat),
+                  const SizedBox(height: 10),
+                ],
                 Expanded(
                   child:
                       _buildCurrentTabContent(context, db, plan, selectedCat),
@@ -378,6 +381,11 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
               icon: Icon(Icons.pie_chart_outline_rounded),
               selectedIcon: Icon(Icons.pie_chart_rounded),
               label: 'الرئيسية',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bar_chart_rounded),
+              selectedIcon: Icon(Icons.insert_chart_rounded),
+              label: 'الإحصائيات',
             ),
             NavigationDestination(
               icon: Icon(Icons.notifications_none_rounded),
@@ -438,7 +446,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
           ),
           Row(
             children: [
-              if (plan.totalGoalsCount > 0)
+              if (plan.activeGoalsCount > 0)
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: 'الجرد السريع بدقيقة',
@@ -517,7 +525,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
-        _activeTabIndex == 1 ? 'إشعارات المتابعة' : 'الإعدادات والنسخ الاحتياطي',
+        _activeTabIndex == 2 ? 'إشعارات المتابعة' : 'الإعدادات والنسخ الاحتياطي',
         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
       ),
     );
@@ -530,6 +538,26 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     GoalCategory? selectedCat,
   ) {
     if (_activeTabIndex == 1) {
+      return ChartsAnalyticsScreen(
+        db: db,
+        onDataChanged: () {
+          setState(() {});
+          _persistAndSync();
+        },
+        onOpenCategory: (cat) {
+          setState(() {
+            _activeTabIndex = 0;
+            _selectedCategoryId = cat.id;
+          });
+        },
+        onGoalProgressUpdated: (cat, goal, prevGoalPct, prevCatTruePct) {
+          _checkAndTriggerCelebration(
+              cat, goal, prevGoalPct, prevCatTruePct);
+        },
+      );
+    }
+
+    if (_activeTabIndex == 2) {
       final annualText =
           '${plan.annualPercentage(capAt100: db.capAt100).toStringAsFixed(1)}%';
       return RemindersScreen(
@@ -540,7 +568,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
       );
     }
 
-    if (_activeTabIndex == 2) {
+    if (_activeTabIndex == 3) {
       return SettingsBackupScreen(
         db: db,
         storageService: _storageService,
@@ -550,7 +578,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         },
         onRestoreFromFile: _restoreFromFile,
         onRestoreFromText: _restoreFromText,
-        onOpenQuickReview: plan.totalGoalsCount > 0
+        onOpenQuickReview: plan.activeGoalsCount > 0
             ? () => _openQuickReview(context, db, plan)
             : null,
         onCreateNewYear: (newYear, copyCategories) async {
@@ -606,6 +634,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     ({GoalCategory cat, GoalItem goal, double pct})? best;
     for (final c in plan.categories) {
       for (final g in c.goals) {
+        if (g.isPaused) continue;
         final p = g.rawPercentage;
         if (p >= 65.0 && p < 100.0) {
           if (best == null || p > best.pct) {

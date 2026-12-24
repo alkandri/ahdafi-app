@@ -1,5 +1,6 @@
 import 'package:ahdafi_app/main.dart';
 import 'package:ahdafi_app/models/goal_models.dart';
+import 'package:ahdafi_app/services/pdf_report_service.dart';
 import 'package:ahdafi_app/services/storage_backup_service.dart';
 import 'package:ahdafi_app/utils/app_snackbar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,5 +146,51 @@ void main() {
       find.text('تم مسح الإشعار "مراجعة أهدافي الأسبوعية"'),
       findsNothing,
     );
+  });
+
+  testWidgets(
+      'Paused goals are excluded from percentages and PDF report generates valid %PDF-1.4 bytes',
+      (WidgetTester tester) async {
+    final activeGoal = GoalItem(
+      id: 'g1',
+      title: 'ادخار شهري',
+      current: 8,
+      target: 10,
+    );
+    final pausedGoal = GoalItem(
+      id: 'g2',
+      title: 'سفرة مؤجلة',
+      current: 0,
+      target: 1,
+      isPaused: true,
+    );
+    final plan = YearPlan(
+      year: '2027',
+      categories: [
+        GoalCategory(
+          id: 'cat_fin',
+          name: 'المالي والإستثماري',
+          iconKey: 'wallet',
+          colorValue: 0xFF10B981,
+          goals: [activeGoal, pausedGoal],
+        ),
+      ],
+    );
+
+    // Paused 0% goal must NOT pull 80% down to 40%
+    expect(plan.annualPercentage(capAt100: true), closeTo(80.0, 0.01));
+    expect(plan.pausedGoalsCount, 1);
+    expect(plan.activeGoalsCount, 1);
+
+    final pdfBytes = await tester.runAsync(
+      () => PdfReportService.buildAnnualPdfBytes(plan, capAt100: true),
+    );
+    expect(pdfBytes, isNotNull);
+    expect(pdfBytes!.length, greaterThan(500));
+    final header = String.fromCharCodes(pdfBytes.sublist(0, 8));
+    expect(header, '%PDF-1.4');
+    final tail =
+        String.fromCharCodes(pdfBytes.sublist(pdfBytes.length - 12));
+    expect(tail, contains('%%EOF'));
   });
 }
