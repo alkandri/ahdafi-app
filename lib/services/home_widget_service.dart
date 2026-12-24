@@ -5,7 +5,7 @@ class HomeWidgetService {
   static const MethodChannel _channel =
       MethodChannel('com.ahdafi.tracker/home_widget');
 
-  /// Refreshes all placed Home Screen Widgets immediately when goals change.
+  /// Refreshes all placed Home Screen Widgets (1x1, 2x1, 4x1, 4x2) immediately when goals change.
   static Future<void> updateWidget() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
@@ -13,11 +13,14 @@ class HomeWidgetService {
     } catch (_) {}
   }
 
-  /// Requests Android launcher to pin the widget directly onto the Home Screen.
-  static Future<bool> requestPinWidget() async {
+  /// Requests Android launcher to pin the selected widget size ('1x1', '2x1', '4x1', or '4x2')
+  /// directly onto the Home Screen.
+  static Future<bool> requestPinWidget({String size = '4x2'}) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      final ok = await _channel.invokeMethod<bool>('requestPinWidget');
+      final ok = await _channel.invokeMethod<bool>('requestPinWidget', {
+        'size': size,
+      });
       return ok ?? false;
     } catch (_) {
       return false;

@@ -27,11 +27,14 @@ class MainActivity : FlutterFragmentActivity() {
                 "requestPinWidget" -> {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val size = call.argument<String>("size")
+                            val providerClass =
+                                AhdafiHomeWidgetProvider.providerClassForSize(size)
                             val appWidgetManager =
                                 AppWidgetManager.getInstance(applicationContext)
                             val provider = ComponentName(
                                 applicationContext,
-                                AhdafiHomeWidgetProvider::class.java
+                                providerClass
                             )
                             if (appWidgetManager.isRequestPinAppWidgetSupported) {
                                 val pinned = appWidgetManager.requestPinAppWidget(

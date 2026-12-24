@@ -549,39 +549,15 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 leading: const Icon(Icons.widgets_rounded,
                     color: Color(0xFF14B8A6)),
                 title: const Text(
-                  'إضافة ويدجت الدائرة للشاشة الرئيسية للموبايل',
+                  'إضافة ويدجت الدائرة للشاشة الرئيسية (4 مقاسات)',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
                 subtitle: const Text(
-                  'يعرض دائرتك ونسبتك السنوية خارج التطبيق مباشرة',
+                  'اختر المقاس المناسب لشاشتك: 1×1، 2×1، 4×1، أو 4×2 الكامل',
                   style: TextStyle(fontSize: 11.5),
                 ),
                 trailing: const Icon(Icons.add_to_home_screen_rounded),
-                onTap: () async {
-                  await HomeWidgetService.updateWidget();
-                  final pinned = await HomeWidgetService.requestPinWidget();
-                  if (!context.mounted) return;
-                  if (!pinned) {
-                    showDialog(
-                      context: context,
-                      builder: (dCtx) => AlertDialog(
-                        title: const Text('طريقة إضافة الويدجت للشاشة الرئيسية'),
-                        content: const Text(
-                          '1. اضغط ضغطة مطولة على مساحة فارغة في شاشة جوالك الرئيسية.\n'
-                          '2. اختر (الأدوات / Widgets).\n'
-                          '3. ابحث عن تطبيق (أهدافي) واسحب ويدجت "دائرة أهدافي السنوية" إلى شاشتك.',
-                          style: TextStyle(height: 1.6, fontSize: 13.5),
-                        ),
-                        actions: [
-                          FilledButton(
-                            onPressed: () => Navigator.pop(dCtx),
-                            child: const Text('تمام'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                },
+                onTap: () => _showWidgetSizePickerSheet(context),
               ),
             ],
           ),
@@ -680,7 +656,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.3.1',
+                    'الإصدار 1.4.0',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -762,6 +738,174 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showWidgetSizePickerSheet(BuildContext parentContext) {
+    final options = <({
+      String size,
+      String title,
+      String subtitle,
+      IconData icon,
+    })>[
+      (
+        size: '1x1',
+        title: 'دائرة مصغّرة (1×1)',
+        subtitle: 'بحجم أيقونة واحدة — تعرض الدائرة ونسبتك السنوية فقط بدون زحمة',
+        icon: Icons.donut_large_rounded,
+      ),
+      (
+        size: '2x1',
+        title: 'ويدجت مدمج (2×1)',
+        subtitle: 'الدائرة الملونة مع النسبة السنوية وعدد الأهداف المكتملة',
+        icon: Icons.crop_16_9_rounded,
+      ),
+      (
+        size: '4x1',
+        title: 'شريط أفقي نحيف (4×1)',
+        subtitle: 'شريط واحد بعرض الشاشة يعرض الدائرة وأقرب هدف للختم',
+        icon: Icons.view_stream_rounded,
+      ),
+      (
+        size: '4x2',
+        title: 'البطاقة الكاملة (4×2)',
+        subtitle: 'الدائرة الكبيرة مع ملخص الأهداف وأقرب هدف للختم',
+        icon: Icons.dashboard_customize_rounded,
+      ),
+    ];
+
+    showModalBottomSheet(
+      context: parentContext,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'اختر مقاس الويدجت للشاشة الرئيسية',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'تقدر تضيف مقاس واحد أو أكثر على شاشة جوالك وكلهم يتحدثون تلقائياً:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ...options.map(
+                  (opt) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () async {
+                        Navigator.pop(sheetCtx);
+                        await HomeWidgetService.updateWidget();
+                        final pinned = await HomeWidgetService.requestPinWidget(
+                          size: opt.size,
+                        );
+                        if (!parentContext.mounted) return;
+                        if (!pinned) {
+                          showDialog(
+                            context: parentContext,
+                            builder: (dCtx) => AlertDialog(
+                              title:
+                                  const Text('طريقة إضافة الويدجت للشاشة الرئيسية'),
+                              content: Text(
+                                '1. اضغط ضغطة مطولة على مساحة فارغة في شاشة جوالك الرئيسية.\n'
+                                '2. اختر (الأدوات / Widgets).\n'
+                                '3. ابحث عن تطبيق (أهدافي) وستجد المقاسات الأربعة (1×1، 2×1، 4×1، 4×2) — اسحب "${opt.title}" إلى شاشتك.',
+                                style:
+                                    const TextStyle(height: 1.6, fontSize: 13.5),
+                              ),
+                              actions: [
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dCtx),
+                                  child: const Text('تمام'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF14B8A6).withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF14B8A6)
+                                    .withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                opt.icon,
+                                color: const Color(0xFF14B8A6),
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    opt.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    opt.subtitle,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.add_circle_outline_rounded,
+                              color: Color(0xFF14B8A6),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

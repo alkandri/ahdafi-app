@@ -77,7 +77,8 @@ void main() {
     expect(restoredGoal.history.isNotEmpty, isTrue);
   });
 
-  testWidgets('Fresh user sees step-by-step onboarding with zero personal data',
+  testWidgets(
+      'Fresh user sees step-by-step onboarding with zero pre-selected categories while keeping options visible',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const AhdafiAnnualGoalsApp());
@@ -85,6 +86,18 @@ void main() {
 
     expect(find.text('خطوة 1 من 4'), findsOneWidget);
     expect(find.text('أهلاً بك في أهدافي السنوية'), findsOneWidget);
+
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('خطوة 2 من 4'), findsOneWidget);
+    expect(find.text('المجالات المختارة: 0'), findsOneWidget);
+    expect(find.text('الصحي'), findsOneWidget);
+    expect(find.text('الجانب الشرعي', skipOffstage: false), findsOneWidget);
+
+    await tester.tap(find.text('الصحي'));
+    await tester.pumpAndSettle();
+    expect(find.text('المجالات المختارة: 1'), findsOneWidget);
   });
 
   testWidgets(

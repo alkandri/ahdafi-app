@@ -8,7 +8,8 @@
     <application
         android:label="أهدافي"
         android:name="${applicationName}"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -41,9 +42,45 @@
         </receiver>
 
         <receiver
+            android:name=".AhdafiWidgetMini1x1Provider"
+            android:exported="true"
+            android:label="أهدافي • دائرة مصغّرة (1×1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ahdafi_widget_1x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".AhdafiWidgetCompact2x1Provider"
+            android:exported="true"
+            android:label="أهدافي • مدمج (2×1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ahdafi_widget_2x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".AhdafiWidgetSlim4x1Provider"
+            android:exported="true"
+            android:label="أهدافي • شريط أفقي (4×1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ahdafi_widget_4x1_info" />
+        </receiver>
+
+        <receiver
             android:name=".AhdafiHomeWidgetProvider"
             android:exported="true"
-            android:label="دائرة أهدافي السنوية">
+            android:label="أهدافي • بطاقة كاملة (4×2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

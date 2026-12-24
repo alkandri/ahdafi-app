@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">أهدافي</string>
-    <string name="widget_description">دائرة أهدافك السنوية ونسبة إنجازك مباشرة على الشاشة الرئيسية</string>
+    <string name="widget_desc_1x1">دائرة الإنجاز السنوي المصغّرة بحجم أيقونة (1×1)</string>
+    <string name="widget_desc_2x1">دائرة الإنجاز السنوي وملخص الأهداف المكتملة (2×1)</string>
+    <string name="widget_desc_4x1">شريط الإنجاز السنوي الأفقي النحيف (4×1)</string>
+    <string name="widget_description">بطاقة الدائرة الكاملة وتفاصيل أهداف السنة (4×2)</string>
 </resources>

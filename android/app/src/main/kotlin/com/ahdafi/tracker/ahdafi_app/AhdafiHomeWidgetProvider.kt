@@ -16,9 +16,62 @@ import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+enum class WidgetVariant {
+    MINI_1X1,
+    COMPACT_2X1,
+    SLIM_4X1,
+    FULL_4X2
+}
+
+class AhdafiWidgetMini1x1Provider : AppWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        AhdafiHomeWidgetProvider.updateWidgetsForVariant(
+            context,
+            appWidgetManager,
+            appWidgetIds,
+            WidgetVariant.MINI_1X1
+        )
+    }
+}
+
+class AhdafiWidgetCompact2x1Provider : AppWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        AhdafiHomeWidgetProvider.updateWidgetsForVariant(
+            context,
+            appWidgetManager,
+            appWidgetIds,
+            WidgetVariant.COMPACT_2X1
+        )
+    }
+}
+
+class AhdafiWidgetSlim4x1Provider : AppWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        AhdafiHomeWidgetProvider.updateWidgetsForVariant(
+            context,
+            appWidgetManager,
+            appWidgetIds,
+            WidgetVariant.SLIM_4X1
+        )
+    }
+}
 
 class AhdafiHomeWidgetProvider : AppWidgetProvider() {
 
@@ -27,9 +80,12 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        for (widgetId in appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, widgetId)
-        }
+        updateWidgetsForVariant(
+            context,
+            appWidgetManager,
+            appWidgetIds,
+            WidgetVariant.FULL_4X2
+        )
     }
 
     companion object {
@@ -44,50 +100,110 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
             val slices: List<SliceInfo>
         )
 
+        fun providerClassForSize(size: String?): Class<out AppWidgetProvider> {
+            return when (size?.lowercase(Locale.US)) {
+                "1x1" -> AhdafiWidgetMini1x1Provider::class.java
+                "2x1" -> AhdafiWidgetCompact2x1Provider::class.java
+                "4x1" -> AhdafiWidgetSlim4x1Provider::class.java
+                else -> AhdafiHomeWidgetProvider::class.java
+            }
+        }
+
         fun updateAllWidgets(context: Context) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
-                val component = ComponentName(context, AhdafiHomeWidgetProvider::class.java)
-                val ids = manager.getAppWidgetIds(component)
-                if (ids != null && ids.isNotEmpty()) {
-                    for (id in ids) {
-                        updateSingleWidget(context, manager, id)
+                val summary = readSummaryFromPrefs(context)
+                val providers = listOf(
+                    AhdafiWidgetMini1x1Provider::class.java to WidgetVariant.MINI_1X1,
+                    AhdafiWidgetCompact2x1Provider::class.java to WidgetVariant.COMPACT_2X1,
+                    AhdafiWidgetSlim4x1Provider::class.java to WidgetVariant.SLIM_4X1,
+                    AhdafiHomeWidgetProvider::class.java to WidgetVariant.FULL_4X2
+                )
+                for ((cls, variant) in providers) {
+                    val ids = manager.getAppWidgetIds(ComponentName(context, cls))
+                    if (ids != null && ids.isNotEmpty()) {
+                        for (id in ids) {
+                            updateSingleWidget(context, manager, id, variant, summary)
+                        }
                     }
                 }
             } catch (_: Throwable) {
             }
         }
 
+        fun updateWidgetsForVariant(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetIds: IntArray,
+            variant: WidgetVariant
+        ) {
+            val summary = readSummaryFromPrefs(context)
+            for (widgetId in appWidgetIds) {
+                updateSingleWidget(context, appWidgetManager, widgetId, variant, summary)
+            }
+        }
+
         private fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            variant: WidgetVariant,
+            summary: WidgetSummary
         ) {
             try {
-                val summary = readSummaryFromPrefs(context)
-                val views = RemoteViews(context.packageName, R.layout.ahdafi_home_widget)
-
-                val chartBitmap = renderDonutBitmap(summary)
-                views.setImageViewBitmap(R.id.widget_pie_image, chartBitmap)
-                views.setTextViewText(
-                    R.id.widget_title,
-                    "🎯 أهدافي السنوية • ${summary.year}"
-                )
-
-                val statsText = if (summary.totalGoals > 0) {
-                    "✅ المكتمل: ${summary.completedGoals} من ${summary.totalGoals} هدف"
-                } else {
-                    "ابدأ بإضافة أهداف سنتك"
+                val layoutId = when (variant) {
+                    WidgetVariant.MINI_1X1 -> R.layout.ahdafi_widget_1x1
+                    WidgetVariant.COMPACT_2X1 -> R.layout.ahdafi_widget_2x1
+                    WidgetVariant.SLIM_4X1 -> R.layout.ahdafi_widget_4x1
+                    WidgetVariant.FULL_4X2 -> R.layout.ahdafi_home_widget
                 }
-                views.setTextViewText(R.id.widget_stats, statsText)
-                views.setTextViewText(R.id.widget_closest, summary.closestText)
+                val views = RemoteViews(context.packageName, layoutId)
+                val chartBitmap = renderDonutBitmap(summary, variant)
+                views.setImageViewBitmap(R.id.widget_pie_image, chartBitmap)
+
+                when (variant) {
+                    WidgetVariant.MINI_1X1 -> {
+                        // Pure clean 1x1 ring with year & % inside center
+                    }
+                    WidgetVariant.COMPACT_2X1 -> {
+                        views.setTextViewText(R.id.widget_title, "أهدافي ${summary.year}")
+                        val compactStats = if (summary.totalGoals > 0) {
+                            "✅ ${summary.completedGoals}/${summary.totalGoals} مكتمل"
+                        } else {
+                            "ابدأ أهدافك"
+                        }
+                        views.setTextViewText(R.id.widget_stats, compactStats)
+                    }
+                    WidgetVariant.SLIM_4X1 -> {
+                        val slimTitle = if (summary.totalGoals > 0) {
+                            "🎯 أهدافي ${summary.year} • المكتمل ${summary.completedGoals} من ${summary.totalGoals}"
+                        } else {
+                            "🎯 أهدافي السنوية • ${summary.year}"
+                        }
+                        views.setTextViewText(R.id.widget_title, slimTitle)
+                        views.setTextViewText(R.id.widget_closest, summary.closestText)
+                    }
+                    WidgetVariant.FULL_4X2 -> {
+                        views.setTextViewText(
+                            R.id.widget_title,
+                            "🎯 أهدافي السنوية • ${summary.year}"
+                        )
+                        val statsText = if (summary.totalGoals > 0) {
+                            "✅ المكتمل: ${summary.completedGoals} من ${summary.totalGoals} هدف"
+                        } else {
+                            "ابدأ بإضافة أهداف سنتك"
+                        }
+                        views.setTextViewText(R.id.widget_stats, statsText)
+                        views.setTextViewText(R.id.widget_closest, summary.closestText)
+                    }
+                }
 
                 val launchIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
                 val pendingIntent = PendingIntent.getActivity(
                     context,
-                    0,
+                    appWidgetId,
                     launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -249,12 +365,22 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun renderDonutBitmap(summary: WidgetSummary): Bitmap {
-            val sizePx = 260
+        private fun formatCleanPct(pct: Double, compact: Boolean): String {
+            val rounded1 = (pct * 10.0).roundToInt() / 10.0
+            if (compact || abs(rounded1) >= 100.0 || abs(rounded1 - rounded1.roundToInt()) < 0.05) {
+                return "${rounded1.roundToInt()}%"
+            }
+            return String.format(Locale.US, "%.1f%%", rounded1)
+        }
+
+        private fun renderDonutBitmap(summary: WidgetSummary, variant: WidgetVariant): Bitmap {
+            val isFull = variant == WidgetVariant.FULL_4X2
+            val isMini = variant == WidgetVariant.MINI_1X1
+            val sizePx = if (isFull) 260 else 220
+            val strokeW = if (isFull) 36f else 28f
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
-            val strokeW = 36f
-            val pad = strokeW / 2f + 10f
+            val pad = strokeW / 2f + 8f
             val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
 
             val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -287,14 +413,33 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textAlign = Paint.Align.CENTER
-                textSize = 44f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            if (isMini) {
+                val yearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#94A3B8")
+                    textAlign = Paint.Align.CENTER
+                    textSize = 22f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                canvas.drawText(summary.year, sizePx / 2f, sizePx / 2f - 20f, yearPaint)
+
+                val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textAlign = Paint.Align.CENTER
+                    textSize = 42f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val pctStr = formatCleanPct(summary.annualPct, compact = false)
+                canvas.drawText(pctStr, sizePx / 2f, sizePx / 2f + 22f, pctPaint)
+            } else {
+                val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textAlign = Paint.Align.CENTER
+                    textSize = if (isFull) 44f else 42f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val pctStr = formatCleanPct(summary.annualPct, compact = !isFull)
+                canvas.drawText(pctStr, sizePx / 2f, sizePx / 2f + 15f, pctPaint)
             }
-            val pctStr = String.format(Locale.US, "%.1f%%", summary.annualPct)
-            canvas.drawText(pctStr, sizePx / 2f, sizePx / 2f + 15f, pctPaint)
 
             return bmp
         }

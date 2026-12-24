@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
-import '../utils/app_snackbar.dart';
 
 class OnboardingWizardScreen extends StatefulWidget {
   final String initialYear;
@@ -28,16 +27,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   int _step = 0; // 0..3
   late String _selectedYear;
 
-  // Step 2: Selected category iconKeys + custom categories
-  final Set<String> _selectedPresetKeys = {
-    'heart',
-    'users',
-    'wallet',
-    'briefcase',
-    'plane',
-    'book',
-    'crescent',
-  };
+  // Step 2: Suggested category options stay visible, starting unchecked by default
+  final Set<String> _selectedPresetKeys = <String>{};
   final List<GoalCategory> _customCategories = [];
 
   // Step 3: Guided first goal creation
@@ -52,8 +43,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   bool _firstGoalIsWeight = false;
   bool _firstGoalIsDecimal = false;
 
-  // Step 4: First weekly reminder
-  bool _enableWeeklyReminder = true;
+  // Step 4: First weekly reminder (optional, unchecked by default)
+  bool _enableWeeklyReminder = false;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 20, minute: 30);
   int _reminderWeekday = DateTime.friday;
 
@@ -210,20 +201,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
 
   Future<void> _finishWizard() async {
     final cats = _buildChosenCategories();
-    if (cats.isEmpty) {
-      final def = CategoryIconCatalog.presets.first;
-      cats.add(
-        GoalCategory(
-          id: 'cat_default',
-          name: def.label,
-          iconKey: def.iconKey,
-          colorValue: def.colorValue,
-        ),
-      );
-    }
 
     final title = _goalTitleCtrl.text.trim();
-    if (title.isNotEmpty) {
+    if (title.isNotEmpty && cats.isNotEmpty) {
       final safeIdx = _selectedCatIndexForFirstGoal.clamp(0, cats.length - 1);
       final target = double.tryParse(_goalTargetCtrl.text.trim()) ?? 10.0;
       final current = double.tryParse(_goalCurrentCtrl.text.trim()) ?? 0.0;
@@ -332,13 +312,6 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                   Expanded(
                     child: FilledButton(
                       onPressed: () {
-                        if (_step == 1 && chosenCats.isEmpty) {
-                          showAppSnackBar(
-                            context,
-                            message: 'اختر مجالاً واحداً على الأقل للمتابعة',
-                          );
-                          return;
-                        }
                         if (_step < 3) {
                           setState(() => _step++);
                         } else {
@@ -530,7 +503,50 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'المجالات المختارة: ${chosenCats.length}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF14B8A6),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      final all7 = CategoryIconCatalog.presets
+                          .take(7)
+                          .map((p) => p.iconKey)
+                          .toList();
+                      if (_selectedPresetKeys.length == all7.length) {
+                        _selectedPresetKeys.clear();
+                      } else {
+                        _selectedPresetKeys.addAll(all7);
+                      }
+                    });
+                  },
+                  icon: Icon(
+                    _selectedPresetKeys.length == 7
+                        ? Icons.deselect_rounded
+                        : Icons.done_all_rounded,
+                    size: 17,
+                  ),
+                  label: Text(
+                    _selectedPresetKeys.length == 7
+                        ? 'إلغاء التحديد'
+                        : 'تحديد الكل',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
             ...CategoryIconCatalog.presets.take(7).map((preset) {
               final isSelected = _selectedPresetKeys.contains(preset.iconKey);
               return Padding(
@@ -646,9 +662,34 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         );
 
       case 2:
-        final safeCatIdx = chosenCats.isEmpty
-            ? 0
-            : _selectedCatIndexForFirstGoal.clamp(0, chosenCats.length - 1);
+        if (chosenCats.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'البداية بصفحة فارغة تماماً',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.32),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Text(
+                  'لم تختر أي مجال في الخطوة السابقة — سيفتح التطبيق فارغاً تماماً (0 مجالات و0 أهداف) لتضيف مجالاتك وأهدافك بنفسك وقت ما تحب، أو اضغط (السابق) للتأشير على المجالات التي تناسبك.',
+                  style: TextStyle(fontSize: 13.5, height: 1.6),
+                ),
+              ),
+            ],
+          );
+        }
+        final safeCatIdx =
+            _selectedCatIndexForFirstGoal.clamp(0, chosenCats.length - 1);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
