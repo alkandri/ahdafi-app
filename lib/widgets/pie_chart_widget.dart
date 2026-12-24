@@ -101,17 +101,23 @@ class InteractiveGoalsPieChart extends StatelessWidget {
                 children: [
                   Text(
                     'إنجاز $year',
+                    textDirection: TextDirection.rtl,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
+                      fontSize: size < 200 ? 11.5 : 12.5,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    annualText,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
+                  const SizedBox(height: 1),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      annualText,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        fontSize: size < 200 ? 22 : 26,
+                      ),
                     ),
                   ),
                 ],
@@ -172,20 +178,20 @@ class _GoalsDonutPainter extends CustomPainter {
         paint,
       );
 
-      // Only draw percentage inside wide slices (>= 36 degrees) so labels NEVER collide or overlap
-      if (fullSweep >= 0.63) {
+      final pct = cat.categoryPercentage(capAt100: capAt100).round();
+      // Only draw percentage inside wide slices when > 0% so 0% is not repeated 7 times
+      if (fullSweep >= 0.63 && pct > 0) {
         final midAngle = startAngle + fullSweep / 2;
         final labelPos = Offset(
           center.dx + midR * math.cos(midAngle),
           center.dy + midR * math.sin(midAngle),
         );
-        final pct = cat.categoryPercentage(capAt100: capAt100).round();
         final tp = TextPainter(
           text: TextSpan(
             text: '$pct%',
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white,
-              fontSize: 12,
+              fontSize: size.width < 200 ? 11 : 12,
               fontWeight: FontWeight.w800,
             ),
           ),

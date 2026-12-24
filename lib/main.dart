@@ -384,12 +384,22 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         children: [
           const Text(
             'أهدافي السنوية',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
           ),
           Row(
             children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'إضافة مجال جديد',
+                onPressed: () => _openCategoryEditorDialog(context, plan),
+                icon: const Icon(
+                  Icons.add_circle_outline_rounded,
+                  color: Color(0xFF14B8A6),
+                ),
+              ),
               if (plan.categories.length > 1)
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'ترتيب المجالات بالسحب',
                   onPressed: () => setState(
                       () => _reorderCategoriesMode = !_reorderCategoriesMode),
@@ -402,7 +412,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
                 ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 decoration: BoxDecoration(
                   color: Theme.of(context)
                       .colorScheme
@@ -417,7 +427,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 13.5,
+                      fontSize: 13,
                     ),
                     items: db.years
                         .map(
@@ -542,6 +552,99 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     return best;
   }
 
+  String _formatSmartCategoryPct(double pct) {
+    final rounded1 = (pct * 10).round() / 10.0;
+    if ((rounded1 - rounded1.roundToDouble()).abs() >= 0.05 &&
+        rounded1.abs() < 100) {
+      return '${rounded1.toStringAsFixed(1)}%';
+    }
+    return '${rounded1.round()}%';
+  }
+
+  Widget _buildSlimCategoryTile(
+    ThemeData theme,
+    GoalCategory cat,
+    double pct,
+  ) {
+    final barRatio = (pct / 100.0).clamp(0.0, 1.0);
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => setState(() => _selectedCategoryId = cat.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest
+              .withValues(alpha: 0.32),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: theme.dividerColor.withValues(alpha: 0.16),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: cat.color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: cat.color.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Icon(cat.iconData, color: cat.color, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                cat.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.8,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 44,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: barRatio,
+                  minHeight: 4.5,
+                  backgroundColor: theme.colorScheme.surface,
+                  valueColor: AlwaysStoppedAnimation<Color>(cat.color),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SizedBox(
+                width: 44,
+                child: Text(
+                  _formatSmartCategoryPct(pct),
+                  textAlign: TextAlign.left,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPieHomeOverview(
     BuildContext context,
     AppDatabasePayload db,
@@ -608,173 +711,141 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        const SizedBox(height: 4),
-        InteractiveGoalsPieChart(
-          categories: plan.categories,
-          year: plan.year,
-          annualPercentage: annualPct,
-          capAt100: db.capAt100,
-          onCategoryTap: (cat) =>
-              setState(() => _selectedCategoryId = cat.id),
-        ),
-        const SizedBox(height: 14),
-
-        if (closest != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () =>
-                  setState(() => _selectedCategoryId = closest.cat.id),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0D9488).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: const Color(0xFF0D9488).withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '🔥 قربت تختم: ${closest.goal.title} (${closest.pct.round()}%)',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const Text(
-                      'أكمله ‹',
-                      style: TextStyle(
-                        color: Color(0xFF14B8A6),
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'اضغط على أي مجال في الدائرة أو القائمة لعرض أهدافه',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-
-        // Clear Full-Width Category Rows with Crisp Colored Vector Icon Right Next to Full Name
-        ...plan.categories.map((cat) {
-          final pct = cat.categoryPercentage(capAt100: db.capAt100);
-          final barRatio = (pct / 100.0).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final count = plan.categories.length;
+        // Fit Pie Chart + all categories on ONE single screen without scrolling (up to 8 categories)
+        if (count > 0 && count <= 8 && constraints.maxHeight >= 440) {
+          final chartSize = (constraints.maxHeight * 0.315).clamp(146.0, 196.0);
           return Padding(
-            padding: const EdgeInsets.only(bottom: 9),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => setState(() => _selectedCategoryId = cat.id),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.32),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: theme.dividerColor.withValues(alpha: 0.16),
-                  ),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InteractiveGoalsPieChart(
+                  categories: plan.categories,
+                  year: plan.year,
+                  annualPercentage: annualPct,
+                  capAt100: db.capAt100,
+                  size: chartSize,
+                  onCategoryTap: (cat) =>
+                      setState(() => _selectedCategoryId = cat.id),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: cat.color.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(
-                          color: cat.color.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Icon(cat.iconData, color: cat.color, size: 21),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cat.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                            ),
+                const SizedBox(height: 6),
+                if (closest != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () =>
+                          setState(() => _selectedCategoryId = closest.cat.id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF0D9488).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF0D9488).withValues(alpha: 0.3),
                           ),
-                          const SizedBox(height: 6),
-                          SizedBox(
-                            width: 140,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                value: barRatio,
-                                minHeight: 5.5,
-                                backgroundColor: theme.colorScheme.surface,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(cat.color),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '🔥 قربت تختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
+                            const Text(
+                              'أكمله ‹',
+                              style: TextStyle(
+                                color: Color(0xFF14B8A6),
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'اضغط على أي مجال في الدائرة أو القائمة لعرض أهدافه',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < count; i++) ...[
+                        if (i > 0) const SizedBox(height: 5.5),
+                        Expanded(
+                          child: _buildSlimCategoryTile(
+                            theme,
+                            plan.categories[i],
+                            plan.categories[i]
+                                .categoryPercentage(capAt100: db.capAt100),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '${pct.toStringAsFixed(cat.iconKey == 'heart' ? 1 : 0)}%',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           );
-        }),
+        }
 
-        const SizedBox(height: 4),
-        OutlinedButton.icon(
-          onPressed: () => _openCategoryEditorDialog(context, plan),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('إضافة مجال جديد'),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+        // Fallback scrollable layout only if user adds 9+ categories or empty state
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 16),
+          children: [
+            InteractiveGoalsPieChart(
+              categories: plan.categories,
+              year: plan.year,
+              annualPercentage: annualPct,
+              capAt100: db.capAt100,
+              size: 196,
+              onCategoryTap: (cat) =>
+                  setState(() => _selectedCategoryId = cat.id),
             ),
-          ),
-        ),
-      ],
+            const SizedBox(height: 10),
+            for (final cat in plan.categories)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: SizedBox(
+                  height: 48,
+                  child: _buildSlimCategoryTile(
+                    theme,
+                    cat,
+                    cat.categoryPercentage(capAt100: db.capAt100),
+                  ),
+                ),
+              ),
+            if (plan.categories.isEmpty)
+              OutlinedButton.icon(
+                onPressed: () => _openCategoryEditorDialog(context, plan),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('إضافة مجال جديد'),
+              ),
+          ],
+        );
+      },
     );
   }
 

@@ -660,7 +660,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.1.0',
+                    'الإصدار 1.2.0',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
