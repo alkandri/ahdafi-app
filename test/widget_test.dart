@@ -1,7 +1,9 @@
 import 'package:ahdafi_app/main.dart';
 import 'package:ahdafi_app/models/goal_models.dart';
 import 'package:ahdafi_app/services/storage_backup_service.dart';
+import 'package:ahdafi_app/utils/app_snackbar.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -83,5 +85,52 @@ void main() {
 
     expect(find.text('خطوة 1 من 4'), findsOneWidget);
     expect(find.text('أهلاً بك في أهدافي السنوية'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Undo SnackBar auto-dismisses even when Android accessibleNavigation is true',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(accessibleNavigation: true),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    showAppSnackBar(
+                      ctx,
+                      message: 'تم مسح الإشعار "مراجعة أهدافي الأسبوعية"',
+                      action: SnackBarAction(
+                        label: 'تراجع',
+                        onPressed: () {},
+                      ),
+                    );
+                  },
+                  child: const Text('Trigger'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text('تم مسح الإشعار "مراجعة أهدافي الأسبوعية"'),
+      findsOneWidget,
+    );
+
+    // Wait past the 4-second auto-dismiss timer
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('تم مسح الإشعار "مراجعة أهدافي الأسبوعية"'),
+      findsNothing,
+    );
   });
 }

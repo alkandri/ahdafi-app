@@ -9,6 +9,7 @@ import 'screens/settings_backup_screen.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
+import 'utils/app_snackbar.dart';
 import 'widgets/confetti_overlay.dart';
 import 'widgets/pie_chart_widget.dart';
 
@@ -127,10 +128,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
       ),
     );
     if (updatedCount != null && updatedCount > 0) {
-      _messengerKey.currentState?.showSnackBar(
-        SnackBar(
-          content: Text('كفو! أنجزت الجرد السريع وحدّثت $updatedCount أهداف ⚡'),
-        ),
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'كفو! أنجزت الجرد السريع وحدّثت $updatedCount أهداف ⚡',
       );
     }
   }
@@ -177,14 +177,14 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         _activeTabIndex = 0;
       });
       await _persistAndSync(syncNotifications: true);
-      _messengerKey.currentState?.showSnackBar(
-        const SnackBar(
-          content: Text('تمت استعادة جميع أهدافك وسنواتك بنجاح ✅'),
-        ),
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'تمت استعادة جميع أهدافك وسنواتك بنجاح ✅',
       );
     } catch (e) {
-      _messengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text('تعذرت استعادة الملف: $e')),
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'تعذرت استعادة الملف: $e',
       );
     }
   }
@@ -200,20 +200,31 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         _activeTabIndex = 0;
       });
       await _persistAndSync(syncNotifications: true);
-      _messengerKey.currentState?.showSnackBar(
-        const SnackBar(
-          content: Text('تمت استعادة أهدافك من الكود بنجاح ✅'),
-        ),
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'تمت استعادة أهدافك من الكود بنجاح ✅',
       );
     } catch (e) {
-      _messengerKey.currentState?.showSnackBar(
-        const SnackBar(content: Text('كود النسخة الاحتياطية غير صالح')),
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'كود النسخة الاحتياطية غير صالح',
       );
     }
   }
 
   ThemeData _buildTheme({required bool isDark}) {
     const seed = Color(0xFF0D9488);
+    const snackTheme = SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Color(0xFF1E293B),
+      contentTextStyle: TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+      actionTextColor: Color(0xFF2DD4BF),
+      closeIconColor: Colors.white70,
+    );
     if (isDark) {
       return ThemeData(
         useMaterial3: true,
@@ -223,6 +234,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
           brightness: Brightness.dark,
         ),
         scaffoldBackgroundColor: const Color(0xFF0D1117),
+        snackBarTheme: snackTheme,
       );
     }
     return ThemeData(
@@ -233,6 +245,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         brightness: Brightness.light,
       ),
       scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+      snackBarTheme: snackTheme,
     );
   }
 
@@ -325,6 +338,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
       canPop: _selectedCategoryId == null && _activeTabIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        _messengerKey.currentState?.clearSnackBars();
         setState(() {
           if (_selectedCategoryId != null) {
             _selectedCategoryId = null;
@@ -353,6 +367,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: _activeTabIndex,
           onDestinationSelected: (idx) {
+            _messengerKey.currentState?.clearSnackBars();
             setState(() {
               _activeTabIndex = idx;
               if (idx == 0) _selectedCategoryId = null;
@@ -391,7 +406,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           OutlinedButton.icon(
-            onPressed: () => setState(() => _selectedCategoryId = null),
+            onPressed: () {
+              _messengerKey.currentState?.clearSnackBars();
+              setState(() => _selectedCategoryId = null);
+            },
             icon: const Icon(Icons.arrow_back_rounded, size: 18),
             label: const Text('رجوع للدائرة'),
             style: OutlinedButton.styleFrom(
@@ -552,8 +570,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
             _selectedCategoryId = null;
           });
           await _persistAndSync();
-          _messengerKey.currentState?.showSnackBar(
-            SnackBar(content: Text('تم الانتقال إلى سنة $newYear 📅')),
+          showAppSnackBarWithMessenger(
+            _messengerKey.currentState,
+            message: 'تم الانتقال إلى سنة $newYear 📅',
           );
         },
         onReopenOnboardingGuide: () =>
@@ -1074,23 +1093,20 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
                         });
                         _persistAndSync();
 
-                        _messengerKey.currentState?.clearSnackBars();
-                        _messengerKey.currentState?.showSnackBar(
-                          SnackBar(
-                            duration: const Duration(seconds: 5),
-                            content: Text('تم مسح مجال "${existing.name}"'),
-                            action: SnackBarAction(
-                              label: 'تراجع',
-                              onPressed: () {
-                                setState(() {
-                                  plan.categories.insert(
-                                    oldIdx.clamp(0, plan.categories.length),
-                                    existing,
-                                  );
-                                });
-                                _persistAndSync();
-                              },
-                            ),
+                        showAppSnackBarWithMessenger(
+                          _messengerKey.currentState,
+                          message: 'تم مسح مجال "${existing.name}"',
+                          action: SnackBarAction(
+                            label: 'تراجع',
+                            onPressed: () {
+                              setState(() {
+                                plan.categories.insert(
+                                  oldIdx.clamp(0, plan.categories.length),
+                                  existing,
+                                );
+                              });
+                              _persistAndSync();
+                            },
                           ),
                         );
                       },

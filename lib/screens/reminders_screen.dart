@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../services/notification_biometric_service.dart';
+import '../utils/app_snackbar.dart';
 
 class RemindersScreen extends StatefulWidget {
   final List<ReminderSchedule> reminders;
@@ -84,8 +85,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
     await widget.onRemindersChanged();
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ وجدولة الإشعار بنجاح 🔔')),
+      showAppSnackBar(
+        context,
+        message: 'تم حفظ وجدولة الإشعار بنجاح 🔔',
       );
     }
   }
@@ -96,21 +98,18 @@ class _RemindersScreenState extends State<RemindersScreen> {
     });
     widget.onRemindersChanged();
 
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text('تم مسح الإشعار "${rem.title}"'),
-        action: SnackBarAction(
-          label: 'تراجع',
-          onPressed: () {
-            setState(() {
-              widget.reminders
-                  .insert(index.clamp(0, widget.reminders.length), rem);
-            });
-            widget.onRemindersChanged();
-          },
-        ),
+    showAppSnackBar(
+      context,
+      message: 'تم مسح الإشعار "${rem.title}"',
+      action: SnackBarAction(
+        label: 'تراجع',
+        onPressed: () {
+          setState(() {
+            widget.reminders
+                .insert(index.clamp(0, widget.reminders.length), rem);
+          });
+          widget.onRemindersChanged();
+        },
       ),
     );
   }
@@ -366,10 +365,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 sampleGoalTitle: firstGoal?.goal.title,
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('تم إرسال إشعار تجريبي لجهازك الآن 📱'),
-                  ),
+                showAppSnackBar(
+                  context,
+                  message: 'تم إرسال إشعار تجريبي لجهازك الآن 📱',
                 );
               }
             },

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_snackbar.dart';
 
 class OnboardingWizardScreen extends StatefulWidget {
   final String initialYear;
@@ -332,11 +333,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                     child: FilledButton(
                       onPressed: () {
                         if (_step == 1 && chosenCats.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content:
-                                  Text('اختر مجالاً واحداً على الأقل للمتابعة'),
-                            ),
+                          showAppSnackBar(
+                            context,
+                            message: 'اختر مجالاً واحداً على الأقل للمتابعة',
                           );
                           return;
                         }

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../services/home_widget_service.dart';
 import '../services/storage_backup_service.dart';
+import '../utils/app_snackbar.dart';
 import '../widgets/pie_chart_widget.dart';
 
 class SettingsBackupScreen extends StatefulWidget {
@@ -141,11 +142,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                     Navigator.pop(ctx);
                   }
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'تم نسخ كود النسخة الاحتياطية للحافظة بنجاح 📋'),
-                      ),
+                    showAppSnackBar(
+                      context,
+                      message:
+                          'تم نسخ كود النسخة الاحتياطية للحافظة بنجاح 📋',
                     );
                   }
                 },
@@ -680,7 +680,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.3.0',
+                    'الإصدار 1.3.1',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -698,11 +698,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                       const ClipboardData(text: 'alkandri13@gmail.com'),
                     );
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'تم نسخ إيميل المطور: alkandri13@gmail.com 📧'),
-                        ),
+                      showAppSnackBar(
+                        context,
+                        message:
+                            'تم نسخ إيميل المطور: alkandri13@gmail.com 📧',
                       );
                     }
                   }
@@ -746,11 +745,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                             const ClipboardData(text: 'alkandri13@gmail.com'),
                           );
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                    'تم نسخ الإيميل: alkandri13@gmail.com 📋'),
-                              ),
+                            showAppSnackBar(
+                              context,
+                              message:
+                                  'تم نسخ الإيميل: alkandri13@gmail.com 📋',
                             );
                           }
                         },

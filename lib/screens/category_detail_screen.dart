@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_snackbar.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
@@ -57,22 +58,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     });
     widget.onDataChanged();
 
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text('تم مسح الهدف "${removed.title}"'),
-        action: SnackBarAction(
-          label: 'تراجع',
-          onPressed: () {
-            setState(() {
-              final insertIdx =
-                  index.clamp(0, widget.category.goals.length);
-              widget.category.goals.insert(insertIdx, removed);
-            });
-            widget.onDataChanged();
-          },
-        ),
+    showAppSnackBar(
+      context,
+      message: 'تم مسح الهدف "${removed.title}"',
+      action: SnackBarAction(
+        label: 'تراجع',
+        onPressed: () {
+          setState(() {
+            final insertIdx = index.clamp(0, widget.category.goals.length);
+            widget.category.goals.insert(insertIdx, removed);
+          });
+          widget.onDataChanged();
+        },
       ),
     );
   }
