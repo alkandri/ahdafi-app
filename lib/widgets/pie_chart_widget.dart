@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
 
 class InteractiveGoalsPieChart extends StatelessWidget {
@@ -80,8 +81,9 @@ class InteractiveGoalsPieChart extends StatelessWidget {
             (displayPct - displayPct.roundToDouble()).abs() < 0.05
         ? '${displayPct.round()}%'
         : '${displayPct.toStringAsFixed(1)}%';
-    final subtitleText =
-        highlightedCat != null ? highlightedCat.name : 'الإنجاز العام';
+    final subtitleText = highlightedCat != null
+        ? highlightedCat.displayName
+        : tr('الإنجاز العام', 'Overall');
 
     if (categories.isEmpty) {
       return Container(
@@ -94,7 +96,10 @@ class InteractiveGoalsPieChart extends StatelessWidget {
           border: Border.all(color: palette.border),
         ),
         child: Text(
-          'أضف مجالك الأول لتظهر حلقة الإنجاز السنوية 🎯',
+          tr(
+            'أضف مجالك الأول لتظهر حلقة الإنجاز السنوية 🎯',
+            'Add your first category to display your annual progress ring 🎯',
+          ),
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.muted,

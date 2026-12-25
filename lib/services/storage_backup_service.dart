@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 class StorageBackupService {
   static const String _primaryStorageKey = 'ahdafi_local_db_v1';
@@ -34,7 +35,6 @@ class StorageBackupService {
       if (decoded is Map) {
         final loaded =
             AppDatabasePayload.fromJson(Map<String, dynamic>.from(decoded));
-        // Persist immediately if a legacy plaintext pinCode was migrated to PBKDF2 hash
         if (decoded.containsKey('pinCode') &&
             (decoded['pinCode']?.toString().isNotEmpty ?? false)) {
           await saveDatabase(loaded);
@@ -121,8 +121,14 @@ class StorageBackupService {
           ),
         ],
         fileNameOverrides: [fileName],
-        subject: 'نسخة احتياطية - أهدافي السنوية (${db.activeYear})',
-        text: 'ملف النسخة الاحتياطية لتطبيق أهدافي السنوية ($dateStamp)',
+        subject: tr(
+          'نسخة احتياطية - أهدافي السنوية (${db.activeYear})',
+          'Annual Goals Backup (${db.activeYear})',
+        ),
+        text: tr(
+          'ملف النسخة الاحتياطية لتطبيق أهدافي السنوية ($dateStamp)',
+          'Ahdafi Annual Goals local backup file ($dateStamp)',
+        ),
         downloadFallbackEnabled: true,
       ),
     );
@@ -131,7 +137,10 @@ class StorageBackupService {
   /// Picks and validates a `.json` backup file (enforcing 5 MB max size, valid UTF-8, and JSON schema).
   Future<AppDatabasePayload?> pickAndRestoreBackupFile() async {
     final picked = await FilePicker.pickFiles(
-      dialogTitle: 'اختر ملف النسخة الاحتياطية (.json)',
+      dialogTitle: tr(
+        'اختر ملف النسخة الاحتياطية (.json)',
+        'Select Backup File (.json)',
+      ),
       type: FileType.custom,
       allowedExtensions: ['json', 'txt'],
     );
@@ -141,16 +150,22 @@ class StorageBackupService {
     final fileLen = await file.length();
     if (fileLen != null && fileLen > maxBackupBytes) {
       await recordSecurityEvent('BACKUP_REJECTED_OVERSIZE');
-      throw const FormatException(
-        'حجم الملف كبير جداً (الحد الأقصى المسموح 5 ميغابايت)',
+      throw FormatException(
+        tr(
+          'حجم الملف كبير جداً (الحد الأقصى المسموح 5 ميغابايت)',
+          'Backup file is too large (maximum allowed is 5 MB)',
+        ),
       );
     }
 
     final bytes = await file.readAsBytes();
     if (bytes.length > maxBackupBytes) {
       await recordSecurityEvent('BACKUP_REJECTED_OVERSIZE');
-      throw const FormatException(
-        'حجم الملف كبير جداً (الحد الأقصى المسموح 5 ميغابايت)',
+      throw FormatException(
+        tr(
+          'حجم الملف كبير جداً (الحد الأقصى المسموح 5 ميغابايت)',
+          'Backup file is too large (maximum allowed is 5 MB)',
+        ),
       );
     }
 
@@ -159,7 +174,12 @@ class StorageBackupService {
       content = utf8.decode(bytes, allowMalformed: false);
     } on FormatException {
       await recordSecurityEvent('BACKUP_REJECTED_INVALID_UTF8');
-      throw const FormatException('الملف المختار ليس ملف نصي JSON صالح');
+      throw FormatException(
+        tr(
+          'الملف المختار ليس ملف نصي JSON صالح',
+          'Selected file is not a valid UTF-8 JSON file',
+        ),
+      );
     }
 
     return parseAndValidateBackupJson(content);
@@ -168,32 +188,52 @@ class StorageBackupService {
   /// Validates and parses a JSON backup string (from file or clipboard paste).
   AppDatabasePayload parseAndValidateBackupJson(String jsonContent) {
     if (jsonContent.length > maxBackupBytes) {
-      throw const FormatException(
-        'حجم البيانات يتجاوز الحد المسموح (5 ميغابايت)',
+      throw FormatException(
+        tr(
+          'حجم البيانات يتجاوز الحد المسموح (5 ميغابايت)',
+          'Backup data exceeds the 5 MB limit',
+        ),
       );
     }
     final trimmed = jsonContent.trim();
     if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
-      throw const FormatException('صيغة ملف النسخة الاحتياطية غير صحيحة');
+      throw FormatException(
+        tr(
+          'صيغة ملف النسخة الاحتياطية غير صحيحة',
+          'Invalid backup JSON format',
+        ),
+      );
     }
 
     final dynamic decoded;
     try {
       decoded = jsonDecode(trimmed);
     } catch (_) {
-      throw const FormatException('صيغة كود النسخة الاحتياطية غير صالحة');
+      throw FormatException(
+        tr(
+          'صيغة كود النسخة الاحتياطية غير صالحة',
+          'Invalid backup JSON code',
+        ),
+      );
     }
 
     if (decoded is! Map) {
-      throw const FormatException('صيغة ملف النسخة الاحتياطية غير صحيحة');
+      throw FormatException(
+        tr(
+          'صيغة ملف النسخة الاحتياطية غير صحيحة',
+          'Invalid backup JSON structure',
+        ),
+      );
     }
     final map = Map<String, dynamic>.from(decoded);
     if (map['years'] is! List) {
-      throw const FormatException(
-        'الملف المختار لا يحتوي على بيانات أهداف صالحة',
+      throw FormatException(
+        tr(
+          'الملف المختار لا يحتوي على بيانات أهداف صالحة',
+          'Backup file does not contain valid goals data',
+        ),
       );
     }
-    // Never import external lock credentials over local device authentication
     map.remove('pinCode');
     map.remove('pinHash');
     map.remove('pinSalt');
@@ -222,19 +262,21 @@ class StorageBackupService {
     final excel = Excel.createExcel();
     final defaultSheet = excel.getDefaultSheet() ?? 'Sheet1';
     final safeYear = yearPlan.year.replaceAll(RegExp(r'[^\dA-Za-z_-]'), '');
-    final sheetName = 'أهداف_${safeYear.isEmpty ? 'السنة' : safeYear}';
+    final sheetName = AppLang.isEn
+        ? 'Goals_${safeYear.isEmpty ? 'Year' : safeYear}'
+        : 'أهداف_${safeYear.isEmpty ? 'السنة' : safeYear}';
     excel.rename(defaultSheet, sheetName);
     final sheet = excel[sheetName];
 
     sheet.appendRow([
-      TextCellValue('المجال'),
-      TextCellValue('الهدف'),
-      TextCellValue('اللي واصل له (الحالي)'),
-      TextCellValue('المطلوب'),
-      TextCellValue('نسبة الهدف'),
-      TextCellValue('نسبة المجال'),
-      TextCellValue('المعدل السنوي العام'),
-      TextCellValue('ملاحظات'),
+      TextCellValue(tr('المجال', 'Category')),
+      TextCellValue(tr('الهدف', 'Goal')),
+      TextCellValue(tr('اللي واصل له (الحالي)', 'Current')),
+      TextCellValue(tr('المطلوب', 'Target')),
+      TextCellValue(tr('نسبة الهدف', 'Goal %')),
+      TextCellValue(tr('نسبة المجال', 'Category %')),
+      TextCellValue(tr('المعدل السنوي العام', 'Overall Annual %')),
+      TextCellValue(tr('ملاحظات', 'Notes')),
     ]);
 
     final annualPct =
@@ -242,7 +284,7 @@ class StorageBackupService {
     bool wroteAnnualCell = false;
 
     for (final cat in yearPlan.categories) {
-      final safeCatName = sanitizeSpreadsheetCell(cat.name);
+      final safeCatName = sanitizeSpreadsheetCell(cat.displayName);
       final catPct =
           '${cat.categoryPercentage(capAt100: capAt100).toStringAsFixed(1)}%';
       if (cat.goals.isEmpty) {
@@ -293,7 +335,10 @@ class StorageBackupService {
           ),
         ],
         fileNameOverrides: [fileName],
-        subject: 'جدول أهداف سنة ${yearPlan.year}',
+        subject: tr(
+          'جدول أهداف سنة ${yearPlan.year}',
+          '${yearPlan.year} Annual Goals Spreadsheet',
+        ),
         downloadFallbackEnabled: true,
       ),
     );
@@ -313,7 +358,7 @@ class StorageBackupService {
           ),
         ],
         fileNameOverrides: [fileName],
-        subject: 'حصاد أهداف سنة $year',
+        subject: tr('حصاد أهداف سنة $year', '$year Annual Goals Wrapped'),
         downloadFallbackEnabled: true,
       ),
     );

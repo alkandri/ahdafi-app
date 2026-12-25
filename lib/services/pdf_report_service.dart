@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 class _PdfGoalRow {
   final GoalCategory category;
@@ -22,7 +23,7 @@ class PdfReportService {
   static const int _pdfPtWidth = 595;
   static const int _pdfPtHeight = 842;
 
-  /// Generates a multi-page A4 Arabic RTL PDF report with colored charts and goals table,
+  /// Generates a multi-page A4 Arabic RTL or English LTR PDF report with colored charts and goals table,
   /// then opens the native system Share / Save / Print sheet.
   static Future<void> exportAndShareAnnualPdf(
     YearPlan plan, {
@@ -42,14 +43,20 @@ class PdfReportService {
           ),
         ],
         fileNameOverrides: [fileName],
-        subject: 'التقرير السنوي للأهداف - سنة ${plan.year}',
-        text: 'التقرير السنوي المصوّر لأهداف سنة ${plan.year}',
+        subject: tr(
+          'التقرير السنوي للأهداف - سنة ${plan.year}',
+          'Annual Goals Report - ${plan.year}',
+        ),
+        text: tr(
+          'التقرير السنوي المصوّر لأهداف سنة ${plan.year}',
+          'Visual Annual Goals Report for ${plan.year}',
+        ),
         downloadFallbackEnabled: true,
       ),
     );
   }
 
-  /// Builds valid ISO PDF-1.4 binary bytes containing crisp A4 Arabic RTL pages.
+  /// Builds valid ISO PDF-1.4 binary bytes containing crisp A4 Arabic RTL or English LTR pages.
   static Future<Uint8List> buildAnnualPdfBytes(
     YearPlan plan, {
     required bool capAt100,
@@ -107,6 +114,7 @@ class PdfReportService {
       Rect.fromLTWH(0, 0, _pageWidthPx.toDouble(), _pageHeightPx.toDouble()),
     );
 
+    final isEn = AppLang.isEn;
     final w = _pageWidthPx.toDouble();
     final h = _pageHeightPx.toDouble();
 
@@ -135,48 +143,89 @@ class PdfReportService {
       final annualPct = plan.annualPercentage(capAt100: capAt100);
       final dateStr = DateTime.now().toIso8601String().split('T').first;
 
-      _drawRtlText(
-        canvas,
-        text: 'التقرير السنوي للأهداف • ${plan.year}',
-        rightX: w - sidePad - 24,
-        topY: y + 26,
-        maxWidth: contentW - 180,
-        fontSize: 25,
-        fontWeight: FontWeight.w900,
-        color: Colors.white,
-      );
-      _drawRtlText(
-        canvas,
-        text:
-            'تاريخ التقرير: $dateStr   |   المكتمل: ${plan.completedGoalsCount} من ${plan.activeGoalsCount} هدف نشط',
-        rightX: w - sidePad - 24,
-        topY: y + 68,
-        maxWidth: contentW - 180,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: const Color(0xFF94A3B8),
-      );
-      _drawRtlText(
-        canvas,
-        text: 'تطبيق أهدافي السنوية — ملخص الإنجاز وتوزيع المجالات',
-        rightX: w - sidePad - 24,
-        topY: y + 100,
-        maxWidth: contentW - 180,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: const Color(0xFF2DD4BF),
-      );
-
-      // Donut Ring on left side of header
-      _drawMiniDonut(
-        canvas,
-        center: Offset(sidePad + 82, y + headerH / 2),
-        radius: 50,
-        strokeWidth: 13,
-        plan: plan,
-        annualPct: annualPct,
-        capAt100: capAt100,
-      );
+      if (isEn) {
+        _drawLtrText(
+          canvas,
+          text: 'Annual Goals Report • ${plan.year}',
+          leftX: sidePad + 24,
+          topY: y + 26,
+          maxWidth: contentW - 180,
+          fontSize: 25,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+        );
+        _drawLtrText(
+          canvas,
+          text:
+              'Date: $dateStr   |   Completed: ${plan.completedGoalsCount} of ${plan.activeGoalsCount} active goals',
+          leftX: sidePad + 24,
+          topY: y + 68,
+          maxWidth: contentW - 180,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF94A3B8),
+        );
+        _drawLtrText(
+          canvas,
+          text: 'Ahdafi Annual Goals — Executive Progress & Category Breakdown',
+          leftX: sidePad + 24,
+          topY: y + 100,
+          maxWidth: contentW - 180,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF2DD4BF),
+        );
+        _drawMiniDonut(
+          canvas,
+          center: Offset(w - sidePad - 82, y + headerH / 2),
+          radius: 50,
+          strokeWidth: 13,
+          plan: plan,
+          annualPct: annualPct,
+          capAt100: capAt100,
+        );
+      } else {
+        _drawRtlText(
+          canvas,
+          text: 'التقرير السنوي للأهداف • ${plan.year}',
+          rightX: w - sidePad - 24,
+          topY: y + 26,
+          maxWidth: contentW - 180,
+          fontSize: 25,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+        );
+        _drawRtlText(
+          canvas,
+          text:
+              'تاريخ التقرير: $dateStr   |   المكتمل: ${plan.completedGoalsCount} من ${plan.activeGoalsCount} هدف نشط',
+          rightX: w - sidePad - 24,
+          topY: y + 68,
+          maxWidth: contentW - 180,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF94A3B8),
+        );
+        _drawRtlText(
+          canvas,
+          text: 'تطبيق أهدافي السنوية — ملخص الإنجاز وتوزيع المجالات',
+          rightX: w - sidePad - 24,
+          topY: y + 100,
+          maxWidth: contentW - 180,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF2DD4BF),
+        );
+        _drawMiniDonut(
+          canvas,
+          center: Offset(sidePad + 82, y + headerH / 2),
+          radius: 50,
+          strokeWidth: 13,
+          plan: plan,
+          annualPct: annualPct,
+          capAt100: capAt100,
+        );
+      }
 
       y += headerH + 20;
 
@@ -206,68 +255,122 @@ class PdfReportService {
             ..strokeWidth = 1.2,
         );
 
-        _drawRtlText(
-          canvas,
-          text: 'ترتيب المجالات حسب نسبة الإنجاز',
-          rightX: w - sidePad - 18,
-          topY: y + 14,
-          maxWidth: contentW - 36,
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
-          color: const Color(0xFF0F172A),
-        );
+        if (isEn) {
+          _drawLtrText(
+            canvas,
+            text: 'Categories Ranked by Completion %',
+            leftX: sidePad + 18,
+            topY: y + 14,
+            maxWidth: contentW - 36,
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+            color: const Color(0xFF0F172A),
+          );
+        } else {
+          _drawRtlText(
+            canvas,
+            text: 'ترتيب المجالات حسب نسبة الإنجاز',
+            rightX: w - sidePad - 18,
+            topY: y + 14,
+            maxWidth: contentW - 36,
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+            color: const Color(0xFF0F172A),
+          );
+        }
 
         double cy = y + 44;
         for (final cat in shownCats) {
           final pct = cat.categoryPercentage(capAt100: capAt100);
           final ratio = (pct / 100.0).clamp(0.0, 1.0);
 
-          // Category Name on right
-          _drawRtlText(
-            canvas,
-            text: cat.name,
-            rightX: w - sidePad - 18,
-            topY: cy,
-            maxWidth: 195,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFF1E293B),
-          );
-
-          // Bar in middle (RTL right-to-left fill)
-          final barRight = w - sidePad - 225;
-          final barLeft = sidePad + 82;
-          final barW = barRight - barLeft;
-          final trackRRect = RRect.fromRectAndRadius(
-            Rect.fromLTWH(barLeft, cy + 5, barW, 11),
-            const Radius.circular(99),
-          );
-          canvas.drawRRect(
-            trackRRect,
-            Paint()..color = const Color(0xFFE2E8F0),
-          );
-          if (ratio > 0) {
-            final fillW = math.max(8.0, barW * ratio);
+          if (isEn) {
+            _drawLtrText(
+              canvas,
+              text: cat.displayName,
+              leftX: sidePad + 18,
+              topY: cy,
+              maxWidth: 195,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF1E293B),
+            );
+            final barLeft = sidePad + 225;
+            final barRight = w - sidePad - 82;
+            final barW = barRight - barLeft;
+            final trackRRect = RRect.fromRectAndRadius(
+              Rect.fromLTWH(barLeft, cy + 5, barW, 11),
+              const Radius.circular(99),
+            );
             canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                Rect.fromLTWH(barRight - fillW, cy + 5, fillW, 11),
-                const Radius.circular(99),
-              ),
-              Paint()..color = cat.color,
+              trackRRect,
+              Paint()..color = const Color(0xFFE2E8F0),
+            );
+            if (ratio > 0) {
+              final fillW = math.max(8.0, barW * ratio);
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(barLeft, cy + 5, fillW, 11),
+                  const Radius.circular(99),
+                ),
+                Paint()..color = cat.color,
+              );
+            }
+            _drawRtlText(
+              canvas,
+              text: '${pct.toStringAsFixed(0)}%',
+              rightX: w - sidePad - 18,
+              topY: cy,
+              maxWidth: 60,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF0F172A),
+            );
+          } else {
+            _drawRtlText(
+              canvas,
+              text: cat.displayName,
+              rightX: w - sidePad - 18,
+              topY: cy,
+              maxWidth: 195,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF1E293B),
+            );
+
+            final barRight = w - sidePad - 225;
+            final barLeft = sidePad + 82;
+            final barW = barRight - barLeft;
+            final trackRRect = RRect.fromRectAndRadius(
+              Rect.fromLTWH(barLeft, cy + 5, barW, 11),
+              const Radius.circular(99),
+            );
+            canvas.drawRRect(
+              trackRRect,
+              Paint()..color = const Color(0xFFE2E8F0),
+            );
+            if (ratio > 0) {
+              final fillW = math.max(8.0, barW * ratio);
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(barRight - fillW, cy + 5, fillW, 11),
+                  const Radius.circular(99),
+                ),
+                Paint()..color = cat.color,
+              );
+            }
+
+            _drawRtlText(
+              canvas,
+              text: '${pct.toStringAsFixed(0)}%',
+              rightX: sidePad + 68,
+              topY: cy,
+              maxWidth: 60,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF0F172A),
             );
           }
-
-          // Percentage on left
-          _drawRtlText(
-            canvas,
-            text: '${pct.toStringAsFixed(0)}%',
-            rightX: sidePad + 68,
-            topY: cy,
-            maxWidth: 60,
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
-            color: const Color(0xFF0F172A),
-          );
 
           cy += 31;
         }
@@ -275,30 +378,57 @@ class PdfReportService {
       }
     } else {
       // Continuation page compact header
-      _drawRtlText(
-        canvas,
-        text: 'تابع: جدول أهداف سنة ${plan.year} (صفحة ${pageIndex + 1})',
-        rightX: w - sidePad,
-        topY: y,
-        maxWidth: contentW,
-        fontSize: 18,
-        fontWeight: FontWeight.w900,
-        color: const Color(0xFF0F172A),
-      );
+      if (isEn) {
+        _drawLtrText(
+          canvas,
+          text:
+              'Continued: ${plan.year} Goals Table (Page ${pageIndex + 1})',
+          leftX: sidePad,
+          topY: y,
+          maxWidth: contentW,
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+          color: const Color(0xFF0F172A),
+        );
+      } else {
+        _drawRtlText(
+          canvas,
+          text: 'تابع: جدول أهداف سنة ${plan.year} (صفحة ${pageIndex + 1})',
+          rightX: w - sidePad,
+          topY: y,
+          maxWidth: contentW,
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+          color: const Color(0xFF0F172A),
+        );
+      }
       y += 38;
     }
 
     // 3. Goals Table Section
-    _drawRtlText(
-      canvas,
-      text: pageIndex == 0 ? 'تفاصيل الأهداف المسجلة' : 'بقية الأهداف',
-      rightX: w - sidePad,
-      topY: y,
-      maxWidth: contentW,
-      fontSize: 16,
-      fontWeight: FontWeight.w900,
-      color: const Color(0xFF0F172A),
-    );
+    if (isEn) {
+      _drawLtrText(
+        canvas,
+        text: pageIndex == 0 ? 'Registered Goals Breakdown' : 'Remaining Goals',
+        leftX: sidePad,
+        topY: y,
+        maxWidth: contentW,
+        fontSize: 16,
+        fontWeight: FontWeight.w900,
+        color: const Color(0xFF0F172A),
+      );
+    } else {
+      _drawRtlText(
+        canvas,
+        text: pageIndex == 0 ? 'تفاصيل الأهداف المسجلة' : 'بقية الأهداف',
+        rightX: w - sidePad,
+        topY: y,
+        maxWidth: contentW,
+        fontSize: 16,
+        fontWeight: FontWeight.w900,
+        color: const Color(0xFF0F172A),
+      );
+    }
     y += 28;
 
     // Table Header
@@ -307,59 +437,115 @@ class PdfReportService {
       const Radius.circular(10),
     );
     canvas.drawRRect(thRect, Paint()..color = const Color(0xFF0F172A));
-    _drawRtlText(
-      canvas,
-      text: 'الهدف',
-      rightX: w - sidePad - 14,
-      topY: y + 8,
-      maxWidth: 340,
-      fontSize: 13,
-      fontWeight: FontWeight.w800,
-      color: Colors.white,
-    );
-    _drawRtlText(
-      canvas,
-      text: 'المجال',
-      rightX: sidePad + 370,
-      topY: y + 8,
-      maxWidth: 145,
-      fontSize: 13,
-      fontWeight: FontWeight.w800,
-      color: Colors.white,
-    );
-    _drawRtlText(
-      canvas,
-      text: 'الحالي / المستهدف',
-      rightX: sidePad + 215,
-      topY: y + 8,
-      maxWidth: 125,
-      fontSize: 13,
-      fontWeight: FontWeight.w800,
-      color: Colors.white,
-    );
-    _drawRtlText(
-      canvas,
-      text: 'الإنجاز',
-      rightX: sidePad + 76,
-      topY: y + 8,
-      maxWidth: 68,
-      fontSize: 13,
-      fontWeight: FontWeight.w800,
-      color: Colors.white,
-    );
+    if (isEn) {
+      _drawLtrText(
+        canvas,
+        text: 'Goal',
+        leftX: sidePad + 14,
+        topY: y + 8,
+        maxWidth: 340,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawLtrText(
+        canvas,
+        text: 'Category',
+        leftX: w - sidePad - 370,
+        topY: y + 8,
+        maxWidth: 145,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawLtrText(
+        canvas,
+        text: 'Current / Target',
+        leftX: w - sidePad - 215,
+        topY: y + 8,
+        maxWidth: 125,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawRtlText(
+        canvas,
+        text: 'Progress',
+        rightX: w - sidePad - 14,
+        topY: y + 8,
+        maxWidth: 72,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+    } else {
+      _drawRtlText(
+        canvas,
+        text: 'الهدف',
+        rightX: w - sidePad - 14,
+        topY: y + 8,
+        maxWidth: 340,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawRtlText(
+        canvas,
+        text: 'المجال',
+        rightX: sidePad + 370,
+        topY: y + 8,
+        maxWidth: 145,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawRtlText(
+        canvas,
+        text: 'الحالي / المستهدف',
+        rightX: sidePad + 215,
+        topY: y + 8,
+        maxWidth: 125,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      _drawRtlText(
+        canvas,
+        text: 'الإنجاز',
+        rightX: sidePad + 76,
+        topY: y + 8,
+        maxWidth: 68,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+    }
     y += 42;
 
     if (rowsOnPage.isEmpty) {
-      _drawRtlText(
-        canvas,
-        text: 'لا توجد أهداف مسجلة في هذه السنة بعد.',
-        rightX: w - sidePad - 14,
-        topY: y + 12,
-        maxWidth: contentW - 28,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: const Color(0xFF64748B),
-      );
+      if (isEn) {
+        _drawLtrText(
+          canvas,
+          text: 'No goals recorded for this year yet.',
+          leftX: sidePad + 14,
+          topY: y + 12,
+          maxWidth: contentW - 28,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF64748B),
+        );
+      } else {
+        _drawRtlText(
+          canvas,
+          text: 'لا توجد أهداف مسجلة في هذه السنة بعد.',
+          rightX: w - sidePad - 14,
+          topY: y + 12,
+          maxWidth: contentW - 28,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF64748B),
+        );
+      }
     } else {
       for (int idx = 0; idx < rowsOnPage.length; idx++) {
         final row = rowsOnPage[idx];
@@ -379,46 +565,8 @@ class PdfReportService {
                 : const Color(0xFFFFFFFF),
         );
 
-        // Category color dot
-        canvas.drawCircle(
-          Offset(w - sidePad - 14, y + 19),
-          5,
-          Paint()..color = cat.color,
-        );
-
-        _drawRtlText(
-          canvas,
-          text: g.title,
-          rightX: w - sidePad - 28,
-          topY: y + 9,
-          maxWidth: 380,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: const Color(0xFF0F172A),
-        );
-        _drawRtlText(
-          canvas,
-          text: cat.name,
-          rightX: sidePad + 370,
-          topY: y + 9,
-          maxWidth: 145,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: const Color(0xFF475569),
-        );
-        _drawRtlText(
-          canvas,
-          text: g.progressFractionText,
-          rightX: sidePad + 215,
-          topY: y + 9,
-          maxWidth: 125,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: const Color(0xFF1E293B),
-        );
-
         final statusStr = g.isPaused
-            ? 'مؤجل'
+            ? tr('مؤجل', 'Paused')
             : '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%';
         final statusColor = g.isPaused
             ? const Color(0xFFD97706)
@@ -426,33 +574,130 @@ class PdfReportService {
                 ? const Color(0xFF059669)
                 : const Color(0xFF0D9488));
 
-        _drawRtlText(
-          canvas,
-          text: statusStr,
-          rightX: sidePad + 76,
-          topY: y + 9,
-          maxWidth: 68,
-          fontSize: 13,
-          fontWeight: FontWeight.w900,
-          color: statusColor,
-        );
+        if (isEn) {
+          canvas.drawCircle(
+            Offset(sidePad + 14, y + 19),
+            5,
+            Paint()..color = cat.color,
+          );
+          _drawLtrText(
+            canvas,
+            text: g.title,
+            leftX: sidePad + 28,
+            topY: y + 9,
+            maxWidth: 380,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF0F172A),
+          );
+          _drawLtrText(
+            canvas,
+            text: cat.displayName,
+            leftX: w - sidePad - 370,
+            topY: y + 9,
+            maxWidth: 145,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF475569),
+          );
+          _drawLtrText(
+            canvas,
+            text: g.progressFractionText,
+            leftX: w - sidePad - 215,
+            topY: y + 9,
+            maxWidth: 125,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF1E293B),
+          );
+          _drawRtlText(
+            canvas,
+            text: statusStr,
+            rightX: w - sidePad - 14,
+            topY: y + 9,
+            maxWidth: 72,
+            fontSize: 13,
+            fontWeight: FontWeight.w900,
+            color: statusColor,
+          );
+        } else {
+          canvas.drawCircle(
+            Offset(w - sidePad - 14, y + 19),
+            5,
+            Paint()..color = cat.color,
+          );
+          _drawRtlText(
+            canvas,
+            text: g.title,
+            rightX: w - sidePad - 28,
+            topY: y + 9,
+            maxWidth: 380,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF0F172A),
+          );
+          _drawRtlText(
+            canvas,
+            text: cat.displayName,
+            rightX: sidePad + 370,
+            topY: y + 9,
+            maxWidth: 145,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF475569),
+          );
+          _drawRtlText(
+            canvas,
+            text: g.progressFractionText,
+            rightX: sidePad + 215,
+            topY: y + 9,
+            maxWidth: 125,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF1E293B),
+          );
+          _drawRtlText(
+            canvas,
+            text: statusStr,
+            rightX: sidePad + 76,
+            topY: y + 9,
+            maxWidth: 68,
+            fontSize: 13,
+            fontWeight: FontWeight.w900,
+            color: statusColor,
+          );
+        }
 
         y += 41;
       }
     }
 
     // Footer
-    _drawRtlText(
-      canvas,
-      text:
-          'أهدافي السنوية  •  صفحة ${pageIndex + 1} من $totalPages  •  alkandri13@gmail.com',
-      rightX: w - sidePad,
-      topY: h - 42,
-      maxWidth: contentW,
-      fontSize: 11.5,
-      fontWeight: FontWeight.w600,
-      color: const Color(0xFF94A3B8),
-    );
+    if (isEn) {
+      _drawLtrText(
+        canvas,
+        text:
+            'Ahdafi Annual Goals  •  Page ${pageIndex + 1} of $totalPages  •  alkandri13@gmail.com',
+        leftX: sidePad,
+        topY: h - 42,
+        maxWidth: contentW,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        color: const Color(0xFF94A3B8),
+      );
+    } else {
+      _drawRtlText(
+        canvas,
+        text:
+            'أهدافي السنوية  •  صفحة ${pageIndex + 1} من $totalPages  •  alkandri13@gmail.com',
+        rightX: w - sidePad,
+        topY: h - 42,
+        maxWidth: contentW,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        color: const Color(0xFF94A3B8),
+      );
+    }
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(_pageWidthPx, _pageHeightPx);
@@ -541,6 +786,34 @@ class PdfReportService {
       canvas,
       Offset(center.dx - tp.width / 2, center.dy - tp.height / 2),
     );
+  }
+
+  static void _drawLtrText(
+    Canvas canvas, {
+    required String text,
+    required double leftX,
+    required double topY,
+    required double maxWidth,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required Color color,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.left,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: maxWidth);
+
+    tp.paint(canvas, Offset(leftX, topY));
   }
 
   static void _drawRtlText(

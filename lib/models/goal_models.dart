@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import '../utils/app_strings.dart';
 import '../utils/pin_security.dart';
 
 double _safeFiniteDouble(dynamic raw, double fallback, {double? minVal}) {
@@ -148,6 +149,7 @@ class CategoryStylePreset {
   });
 
   Color get color => Color(colorValue);
+  String get localizedLabel => trCatName(label);
 }
 
 class GoalHistoryEntry {
@@ -363,19 +365,26 @@ class GoalItem {
       final toLose = current - target;
       final perMonth = toLose / remainingMonths;
       final perWeek = toLose / remainingWeeks;
-      final u = unit.trim().isEmpty ? 'كجم' : unit.trim();
+      final u = unit.trim().isEmpty ? tr('كجم', 'kg') : trUnit(unit);
+      if (AppLang.isEn) {
+        return '💡 To reach ${formatValue(target)} $u by end of $yr: -${perMonth.toStringAsFixed(1)} $u/mo (${perWeek.toStringAsFixed(2)}/wk)';
+      }
       return '💡 للوصول لـ ${formatValue(target)} $u بنهاية $yr: نزول ${perMonth.toStringAsFixed(1)} $u/شهر (${perWeek.toStringAsFixed(2)}/أسبوع)';
     }
 
     if (target <= 1 || current >= target) return null;
     final remaining = target - current;
-    final u = unit.trim().isEmpty ? '' : ' ${unit.trim()}';
+    final uLocalized = trUnit(unit);
+    final u = uLocalized.isEmpty ? '' : ' $uLocalized';
 
     if (remaining >= remainingWeeks * 0.8) {
       final perWeek = remaining / remainingWeeks;
       final rateStr = (perWeek - perWeek.roundToDouble()).abs() < 0.08
           ? '${perWeek.round()}'
           : perWeek.toStringAsFixed(1);
+      if (AppLang.isEn) {
+        return '💡 To finish by end of $yr: $rateStr$u per week';
+      }
       return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالأسبوع';
     }
 
@@ -384,9 +393,15 @@ class GoalItem {
       final rateStr = (perMonth - perMonth.roundToDouble()).abs() < 0.08
           ? '${perMonth.round()}'
           : perMonth.toStringAsFixed(1);
+      if (AppLang.isEn) {
+        return '💡 To finish by end of $yr: $rateStr$u per month';
+      }
       return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالشهر';
     }
 
+    if (AppLang.isEn) {
+      return '💡 Only ${formatValue(remaining)}$u left to complete your $yr goal';
+    }
     return '💡 باقي لك ${formatValue(remaining)}$u فقط لختم هدف $yr';
   }
 
@@ -454,7 +469,8 @@ class GoalItem {
   String get progressFractionText {
     final cur = formatValue(current);
     final tgt = formatValue(target);
-    final suffix = unit.trim().isEmpty ? '' : ' ${unit.trim()}';
+    final uLocalized = trUnit(unit);
+    final suffix = uLocalized.isEmpty ? '' : ' $uLocalized';
     return '$cur / $tgt$suffix';
   }
 
@@ -503,7 +519,7 @@ class GoalItem {
         'g_${DateTime.now().microsecondsSinceEpoch}',
         80,
       ),
-      title: _safeBoundedText(json['title'], 'هدف', 200),
+      title: _safeBoundedText(json['title'], tr('هدف', 'Goal'), 200),
       current: _safeFiniteDouble(json['current'], 0.0),
       target: _safeFiniteDouble(json['target'], 1.0, minVal: 0.0001),
       mode: GoalCalcMode.fromJson(json['mode']?.toString()),
@@ -539,6 +555,7 @@ class GoalCategory {
 
   Color get color => Color(colorValue);
   IconData get iconData => CategoryIconCatalog.iconFor(iconKey);
+  String get displayName => trCatName(name);
 
   List<GoalItem> get activeGoals => goals.where((g) => !g.isPaused).toList();
 
@@ -724,21 +741,29 @@ class ReminderSchedule {
     DateTime.friday: 'الجمعة',
   };
 
+  String get displayTitle => trReminderTitle(title);
+
   String get repeatSummaryArabic {
     switch (repeatType) {
       case ReminderRepeatType.daily:
-        return 'يومياً';
+        return tr('يومياً', 'Daily');
       case ReminderRepeatType.weeklyDays:
-        if (weekdays.isEmpty) return 'أسبوعياً';
+        if (weekdays.isEmpty) return tr('أسبوعياً', 'Weekly');
         final names = weekdays
-            .map((d) => arabicWeekdayNames[d] ?? '')
+            .map((d) => AppLang.isEn
+                ? trWeekdayShort(d)
+                : (arabicWeekdayNames[d] ?? ''))
             .where((s) => s.isNotEmpty)
-            .join('، ');
-        return 'كل ($names)';
+            .join(AppLang.isEn ? ', ' : '، ');
+        return AppLang.isEn ? 'Every ($names)' : 'كل ($names)';
       case ReminderRepeatType.monthly:
-        return 'شهرياً يوم $monthDay';
+        return AppLang.isEn
+            ? 'Monthly on day $monthDay'
+            : 'شهرياً يوم $monthDay';
       case ReminderRepeatType.intervalDays:
-        return 'كل $intervalDays أيام';
+        return AppLang.isEn
+            ? 'Every $intervalDays days'
+            : 'كل $intervalDays أيام';
     }
   }
 
@@ -769,7 +794,7 @@ class ReminderSchedule {
     return ReminderSchedule(
       id: (json['id'] ?? 'rem_${DateTime.now().microsecondsSinceEpoch}')
           .toString(),
-      title: (json['title'] ?? 'تذكير متابعة الأهداف').toString(),
+      title: (json['title'] ?? tr('تذكير متابعة الأهداف', 'Goals Follow-up Reminder')).toString(),
       linkedCategoryId: json['linkedCategoryId']?.toString(),
       linkedGoalId: json['linkedGoalId']?.toString(),
       hour: (json['hour'] as num?)?.toInt() ?? 20,
@@ -787,6 +812,7 @@ class ReminderSchedule {
 class AppDatabasePayload {
   int schemaVersion;
   String activeYear;
+  String languageCode;
   bool onboardingCompleted;
   bool capAt100;
   bool biometricLockEnabled;
@@ -802,6 +828,7 @@ class AppDatabasePayload {
   AppDatabasePayload({
     this.schemaVersion = 2,
     required this.activeYear,
+    this.languageCode = 'ar',
     this.onboardingCompleted = false,
     this.capAt100 = false,
     this.biometricLockEnabled = false,
@@ -841,6 +868,7 @@ class AppDatabasePayload {
     return AppDatabasePayload(
       schemaVersion: 2,
       activeYear: currentYr,
+      languageCode: AppLang.code,
       onboardingCompleted: false,
       capAt100: false,
       biometricLockEnabled: false,
@@ -875,6 +903,7 @@ class AppDatabasePayload {
       'schemaVersion': schemaVersion,
       'exportedAtIso': DateTime.now().toIso8601String(),
       'activeYear': activeYear,
+      'languageCode': languageCode,
       'onboardingCompleted': onboardingCompleted,
       'capAt100': capAt100,
       'biometricLockEnabled':
@@ -943,10 +972,14 @@ class AppDatabasePayload {
     final validPreset = const {'emerald', 'royal', 'warm'}.contains(rawPreset)
         ? rawPreset
         : 'emerald';
+    final rawLang =
+        _safeBoundedText(json['languageCode'], 'ar', 8).toLowerCase();
+    final validLang = rawLang == 'en' ? 'en' : 'ar';
 
     return AppDatabasePayload(
       schemaVersion: 2,
       activeYear: _safeBoundedText(json['activeYear'], defaultYr, 12),
+      languageCode: validLang,
       onboardingCompleted: json['onboardingCompleted'] == true ||
           parsedYears.any((y) => y.categories.isNotEmpty),
       capAt100: json['capAt100'] == true,

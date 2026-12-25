@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_strings.dart';
 
 /// Google Stitch Design System presets (`DESIGN.md` tokens) for Ahdafi Annual Goals.
 class StitchThemeCatalog {
@@ -13,35 +14,44 @@ class StitchThemeCatalog {
     return emerald;
   }
 
-  static const List<({
+  static List<({
     String id,
     String title,
     String subtitle,
     Color primary,
     Color accent,
-  })> options = [
-    (
-      id: emerald,
-      title: 'الزمردي التنفيذي (Emerald Bento)',
-      subtitle: 'هادئ وعصري بتدرجات الزمرد والبطاقات النقية',
-      primary: Color(0xFF0D9488),
-      accent: Color(0xFF4F46E5),
-    ),
-    (
-      id: royal,
-      title: 'الكحلي الملكي والذهبي (Royal & Gold)',
-      subtitle: 'طابع فخم بالأزرق الملكي ولمسات العنبر الذهبي',
-      primary: Color(0xFF4338CA),
-      accent: Color(0xFFD97706),
-    ),
-    (
-      id: warm,
-      title: 'الماتيريال الدافئ الناعم (Warm Minimal)',
-      subtitle: 'خلفيات دافئة مريحة للعين مع أزرق سماوي واضح',
-      primary: Color(0xFF0284C7),
-      accent: Color(0xFF059669),
-    ),
-  ];
+  })> get options => [
+        (
+          id: emerald,
+          title: tr('الزمردي التنفيذي (Emerald Bento)', 'Emerald Bento'),
+          subtitle: tr(
+            'هادئ وعصري بتدرجات الزمرد والبطاقات النقية',
+            'Calm & modern emerald tones with crisp cards',
+          ),
+          primary: const Color(0xFF0D9488),
+          accent: const Color(0xFF4F46E5),
+        ),
+        (
+          id: royal,
+          title: tr('الكحلي الملكي والذهبي (Royal & Gold)', 'Royal Indigo & Gold'),
+          subtitle: tr(
+            'طابع فخم بالأزرق الملكي ولمسات العنبر الذهبي',
+            'Executive royal indigo paired with warm gold accents',
+          ),
+          primary: const Color(0xFF4338CA),
+          accent: const Color(0xFFD97706),
+        ),
+        (
+          id: warm,
+          title: tr('الماتيريال الدافئ الناعم (Warm Minimal)', 'Warm Minimal'),
+          subtitle: tr(
+            'خلفيات دافئة مريحة للعين مع أزرق سماوي واضح',
+            'Soft warm surfaces paired with clear sky blue',
+          ),
+          primary: const Color(0xFF0284C7),
+          accent: const Color(0xFF059669),
+        ),
+      ];
 }
 
 @immutable

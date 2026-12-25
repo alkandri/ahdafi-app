@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../services/notification_biometric_service.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/app_strings.dart';
 
 class RemindersScreen extends StatefulWidget {
   final List<ReminderSchedule> reminders;
@@ -51,7 +52,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
     if (goalId == null) return null;
     for (final item in _allGoals()) {
       if (item.goal.id == goalId) {
-        return '${item.cat.name} • ${item.goal.title}';
+        return '${item.cat.displayName} • ${item.goal.title}';
       }
     }
     return null;
@@ -61,7 +62,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
     String title = _titleCtrl.text.trim();
     final linkedLabel = _findGoalTitle(_linkedGoalId);
     if (title.isEmpty) {
-      title = linkedLabel ?? 'مراجعة أهدافي السنوية';
+      title = linkedLabel ??
+          tr('مراجعة أهدافي السنوية', 'Annual Goals Check-In');
     }
 
     final created = ReminderSchedule(
@@ -87,7 +89,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
     if (mounted) {
       showAppSnackBar(
         context,
-        message: 'تم حفظ وجدولة الإشعار بنجاح 🔔',
+        message: tr(
+          'تم حفظ وجدولة الإشعار بنجاح 🔔',
+          'Reminder saved and scheduled 🔔',
+        ),
       );
     }
   }
@@ -100,9 +105,12 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
     showAppSnackBar(
       context,
-      message: 'تم مسح الإشعار "${rem.title}"',
+      message: tr(
+        'تم مسح الإشعار "${rem.displayTitle}"',
+        'Deleted reminder "${rem.displayTitle}"',
+      ),
       action: SnackBarAction(
-        label: 'تراجع',
+        label: tr('تراجع', 'Undo'),
         onPressed: () {
           setState(() {
             widget.reminders
@@ -133,17 +141,21 @@ class _RemindersScreenState extends State<RemindersScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'إضافة تذكير جديد',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+              Text(
+                tr('إضافة تذكير جديد', 'Add New Reminder'),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _titleCtrl,
                 decoration: InputDecoration(
                   isDense: true,
-                  labelText: 'عنوان التذكير',
-                  hintText: 'مثال: مراجعة أهداف الأسبوع أو المشي',
+                  labelText: tr('عنوان التذكير', 'Reminder Title'),
+                  hintText: tr(
+                    'مثال: مراجعة أهداف الأسبوع أو المشي',
+                    'e.g., Weekly goals review or Walk',
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -157,15 +169,23 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   isDense: true,
-                  labelText: 'ربط بهدف محدد (يفعّل زر "تم اليوم +1" بالإشعار)',
+                  labelText: tr(
+                    'ربط بهدف محدد (يفعّل زر "تم اليوم +1" بالإشعار)',
+                    'Link to a goal (enables "+1 Done" notification button)',
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 items: [
-                  const DropdownMenuItem<String?>(
+                  DropdownMenuItem<String?>(
                     value: null,
-                    child: Text('مراجعة عامة لكل الأهداف'),
+                    child: Text(
+                      tr(
+                        'مراجعة عامة لكل الأهداف',
+                        'General check-in for all goals',
+                      ),
+                    ),
                   ),
                   ...goalsList.map(
                     (entry) => DropdownMenuItem<String?>(
@@ -174,7 +194,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
-                          '${entry.cat.name}: ${entry.goal.title}',
+                          '${entry.cat.displayName}: ${entry.goal.title}',
                         ),
                       ),
                     ),
@@ -209,9 +229,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'متى يوصلك؟ (وقت الإشعار)',
-                        style: TextStyle(
+                      Text(
+                        tr('متى يوصلك؟ (وقت الإشعار)', 'Reminder Time'),
+                        style: const TextStyle(
                             fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                       Text(
@@ -229,9 +249,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
               const SizedBox(height: 12),
 
               // Repeat Mode Chips
-              const Text(
-                'متى يتكرر؟',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+              Text(
+                tr('متى يتكرر؟', 'Repeat Cadence'),
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -239,25 +260,25 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 runSpacing: 6,
                 children: [
                   ChoiceChip(
-                    label: const Text('يومياً'),
+                    label: Text(tr('يومياً', 'Daily')),
                     selected: _repeatType == ReminderRepeatType.daily,
                     onSelected: (_) =>
                         setState(() => _repeatType = ReminderRepeatType.daily),
                   ),
                   ChoiceChip(
-                    label: const Text('أيام محددة'),
+                    label: Text(tr('أيام محددة', 'Specific Days')),
                     selected: _repeatType == ReminderRepeatType.weeklyDays,
                     onSelected: (_) => setState(
                         () => _repeatType = ReminderRepeatType.weeklyDays),
                   ),
                   ChoiceChip(
-                    label: const Text('شهرياً'),
+                    label: Text(tr('شهرياً', 'Monthly')),
                     selected: _repeatType == ReminderRepeatType.monthly,
                     onSelected: (_) => setState(
                         () => _repeatType = ReminderRepeatType.monthly),
                   ),
                   ChoiceChip(
-                    label: const Text('كل عدة أيام'),
+                    label: Text(tr('كل عدة أيام', 'Every N Days')),
                     selected: _repeatType == ReminderRepeatType.intervalDays,
                     onSelected: (_) => setState(
                         () => _repeatType = ReminderRepeatType.intervalDays),
@@ -270,20 +291,22 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: ReminderSchedule.arabicWeekdayNames.entries
-                      .map((entry) {
-                    final active = _selectedWeekdays.contains(entry.key);
+                  children: ReminderSchedule.arabicWeekdayNames.keys
+                      .map((dayCode) {
+                    final active = _selectedWeekdays.contains(dayCode);
                     return FilterChip(
-                      label: Text(entry.value,
-                          style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        trWeekdayFull(dayCode),
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       selected: active,
                       onSelected: (v) {
                         setState(() {
                           if (!v && _selectedWeekdays.length > 1) {
-                            _selectedWeekdays.remove(entry.key);
+                            _selectedWeekdays.remove(dayCode);
                           } else if (v &&
-                              !_selectedWeekdays.contains(entry.key)) {
-                            _selectedWeekdays.add(entry.key);
+                              !_selectedWeekdays.contains(dayCode)) {
+                            _selectedWeekdays.add(dayCode);
                           }
                         });
                       },
@@ -297,15 +320,22 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('يوم الشهر (مثلاً 25 مع الراتب):',
-                        style: TextStyle(fontSize: 12.5)),
+                    Flexible(
+                      child: Text(
+                        tr(
+                          'يوم الشهر (مثلاً 25 مع الراتب):',
+                          'Day of the month (e.g., 25):',
+                        ),
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
                     DropdownButton<int>(
                       value: _monthDay,
                       items: List.generate(
                         28,
                         (i) => DropdownMenuItem(
                           value: i + 1,
-                          child: Text('يوم ${i + 1}'),
+                          child: Text(tr('يوم ${i + 1}', 'Day ${i + 1}')),
                         ),
                       ),
                       onChanged: (v) {
@@ -321,14 +351,16 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('يتكرر بانتظام كل:',
-                        style: TextStyle(fontSize: 12.5)),
+                    Text(
+                      tr('يتكرر بانتظام كل:', 'Repeat every:'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                     DropdownButton<int>(
                       value: _intervalDays,
                       items: [2, 3, 5, 7, 10, 14, 21, 30]
                           .map((d) => DropdownMenuItem(
                                 value: d,
-                                child: Text('$d أيام'),
+                                child: Text(tr('$d أيام', '$d days')),
                               ))
                           .toList(),
                       onChanged: (v) {
@@ -343,7 +375,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
               FilledButton.icon(
                 onPressed: _addReminder,
                 icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                label: const Text('حفظ وجدولة الإشعار'),
+                label: Text(tr('حفظ وجدولة الإشعار', 'Save & Schedule Reminder')),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF0D9488),
                   foregroundColor: Colors.white,
@@ -370,18 +402,29 @@ class _RemindersScreenState extends State<RemindersScreen> {
               if (context.mounted) {
                 showAppSnackBar(
                   context,
-                  message: 'تم إرسال إشعار تجريبي لجهازك الآن 📱',
+                  message: tr(
+                    'تم إرسال إشعار تجريبي لجهازك الآن 📱',
+                    'Test notification sent to your device 📱',
+                  ),
                 );
               }
             },
             icon: const Icon(Icons.send_to_mobile_rounded, size: 18),
-            label: const Text('إرسال إشعار تجريبي على جوالي الآن'),
+            label: Text(
+              tr(
+                'إرسال إشعار تجريبي على جوالي الآن',
+                'Send Test Notification Now',
+              ),
+            ),
           ),
         ],
 
         const SizedBox(height: 14),
         Text(
-          'الإشعارات المجدولة (${widget.reminders.length})',
+          tr(
+            'الإشعارات المجدولة (${widget.reminders.length})',
+            'Scheduled Reminders (${widget.reminders.length})',
+          ),
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 13,
@@ -400,7 +443,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
               borderRadius: BorderRadius.circular(18),
             ),
             child: Text(
-              'لا توجد إشعارات مجدولة بعد',
+              tr('لا توجد إشعارات مجدولة بعد', 'No reminders scheduled yet'),
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
           )
@@ -423,7 +466,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          r.title,
+                          r.displayTitle,
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 13.5,
@@ -441,7 +484,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
-                              '⚡ زر التحديث السريع (+1): $linkedName',
+                              tr(
+                                '⚡ زر التحديث السريع (+1): $linkedName',
+                                '⚡ Quick (+1) action: $linkedName',
+                              ),
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: Color(0xFF14B8A6),
@@ -459,7 +505,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                     },
                   ),
                   IconButton(
-                    tooltip: 'مسح الإشعار',
+                    tooltip: tr('مسح الإشعار', 'Delete Reminder'),
                     onPressed: () => _deleteWithUndo(index, r),
                     icon: const Icon(
                       Icons.delete_outline_rounded,

@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 typedef GoalQuickActionCallback = void Function(String goalId);
 
@@ -22,7 +23,6 @@ class NotificationBiometricService {
   GoalQuickActionCallback? onQuickIncrementGoal;
 
   static const String _channelId = 'ahdafi_reminders_channel';
-  static const String _channelName = 'تذكيرات الأهداف السنوية';
   static const String _iosCategoryGoalAction = 'ahdafi_goal_action_cat';
   static const String actionIncrementId = 'increment_goal';
 
@@ -32,7 +32,6 @@ class NotificationBiometricService {
 
     try {
       tz_data.initializeTimeZones();
-      // Align timezone location with device offset (e.g. Asia/Kuwait UTC+3)
       final offsetHours = DateTime.now().timeZoneOffset.inHours;
       if (offsetHours == 3) {
         tz.setLocalLocation(tz.getLocation('Asia/Kuwait'));
@@ -55,7 +54,7 @@ class NotificationBiometricService {
           actions: [
             DarwinNotificationAction.plain(
               actionIncrementId,
-              'تم اليوم (+1)',
+              tr('تم اليوم (+1)', 'Done Today (+1)'),
               options: {DarwinNotificationActionOption.foreground},
             ),
           ],
@@ -118,16 +117,19 @@ class NotificationBiometricService {
   NotificationDetails _buildDetails({required bool hasLinkedGoal}) {
     final androidDetails = AndroidNotificationDetails(
       _channelId,
-      _channelName,
-      channelDescription: 'إشعارات متابعة الأهداف السنوية والتحديث السريع',
+      tr('تذكيرات الأهداف السنوية', 'Annual Goals Reminders'),
+      channelDescription: tr(
+        'إشعارات متابعة الأهداف السنوية والتحديث السريع',
+        'Scheduled annual goal check-ins and quick progress actions',
+      ),
       importance: Importance.max,
       priority: Priority.high,
       visibility: NotificationVisibility.private,
       actions: hasLinkedGoal
-          ? const [
+          ? [
               AndroidNotificationAction(
                 actionIncrementId,
-                'تم اليوم (+1)',
+                tr('تم اليوم (+1)', 'Done Today (+1)'),
                 showsUserInterface: true,
                 cancelNotification: true,
               ),
@@ -156,10 +158,19 @@ class NotificationBiometricService {
     final hasGoal = sampleGoalId != null && sampleGoalId.isNotEmpty;
     await _notifications.show(
       id: 999991,
-      title: '🎯 حان وقت متابعة أهدافك ($annualPctText)',
+      title: tr(
+        '🎯 حان وقت متابعة أهدافك ($annualPctText)',
+        '🎯 Time to check your goals ($annualPctText)',
+      ),
       body: hasGoal
-          ? 'تذكير بهدف: ${sampleGoalTitle ?? ''} — اضغط (تم اليوم +1) للتسجيل السريع!'
-          : 'حدّث أرقام أهدافك اليوم بضغطة زر — خطوة صغيرة تفرق نهاية السنة!',
+          ? tr(
+              'تذكير بهدف: ${sampleGoalTitle ?? ''} — اضغط (تم اليوم +1) للتسجيل السريع!',
+              'Goal reminder: ${sampleGoalTitle ?? ''} — tap (Done Today +1) to log!',
+            )
+          : tr(
+              'حدّث أرقام أهدافك اليوم بضغطة زر — خطوة صغيرة تفرق نهاية السنة!',
+              'Update your goals progress in one tap — small steps add up!',
+            ),
       notificationDetails: _buildDetails(hasLinkedGoal: hasGoal),
       payload: hasGoal ? 'goal:$sampleGoalId' : 'general',
     );
@@ -187,10 +198,16 @@ class NotificationBiometricService {
           rem.linkedGoalId != null && rem.linkedGoalId!.trim().isNotEmpty;
       final details = _buildDetails(hasLinkedGoal: hasGoal);
       final payload = hasGoal ? 'goal:${rem.linkedGoalId}' : 'general';
-      final title = '🎯 ${rem.title}';
+      final title = '🎯 ${rem.displayTitle}';
       final body = hasGoal
-          ? 'اضغط (تم اليوم +1) لتسجيل إنجازك فوراً أو افتح التطبيق للمراجعة ($annualPctText)'
-          : 'نسبة إنجازك الحالية $annualPctText — راجع تقدمك اليوم!';
+          ? tr(
+              'اضغط (تم اليوم +1) لتسجيل إنجازك فوراً أو افتح التطبيق للمراجعة ($annualPctText)',
+              'Tap (Done Today +1) to log progress or open the app ($annualPctText)',
+            )
+          : tr(
+              'نسبة إنجازك الحالية $annualPctText — راجع تقدمك اليوم!',
+              'Your current annual progress is $annualPctText — check in today!',
+            );
 
       try {
         switch (rem.repeatType) {
@@ -241,7 +258,6 @@ class NotificationBiometricService {
             break;
 
           case ReminderRepeatType.intervalDays:
-            // Schedule the next 10 upcoming interval occurrences
             final first = _nextTimeOfDay(rem.hour, rem.minute);
             for (int k = 0; k < 10; k++) {
               final occ = first.add(Duration(days: rem.intervalDays * k));
@@ -293,7 +309,6 @@ class NotificationBiometricService {
     return scheduled;
   }
 
-  /// Checks whether device supports biometrics / device passcode authentication.
   Future<bool> canCheckBiometrics() async {
     if (kIsWeb) return false;
     try {
@@ -305,12 +320,14 @@ class NotificationBiometricService {
     }
   }
 
-  /// Triggers native FaceID / Fingerprint / Device Passcode prompt.
   Future<bool> authenticateWithBiometrics() async {
     if (kIsWeb) return false;
     try {
       return await _localAuth.authenticate(
-        localizedReason: 'قم بتأكيد هويتك لفتح أهدافك السنوية',
+        localizedReason: tr(
+          'قم بتأكيد هويتك لفتح أهدافك السنوية',
+          'Authenticate to unlock your Annual Goals',
+        ),
         biometricOnly: false,
       );
     } catch (_) {

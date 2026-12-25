@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
@@ -61,8 +62,14 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     showAppSnackBar(
       context,
       message: goal.isPaused
-          ? 'تم تجميد الهدف "${goal.title}" مؤقتاً (خارج الحسبة) ⏸️'
-          : 'تم إعادة تفعيل الهدف "${goal.title}" ▶️',
+          ? tr(
+              'تم تجميد الهدف "${goal.title}" مؤقتاً (خارج الحسبة) ⏸️',
+              'Paused goal "${goal.title}" (excluded from %) ⏸️',
+            )
+          : tr(
+              'تم إعادة تفعيل الهدف "${goal.title}" ▶️',
+              'Resumed goal "${goal.title}" ▶️',
+            ),
     );
   }
 
@@ -74,9 +81,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
     showAppSnackBar(
       context,
-      message: 'تم مسح الهدف "${removed.title}"',
+      message: tr(
+        'تم مسح الهدف "${removed.title}"',
+        'Deleted goal "${removed.title}"',
+      ),
       action: SnackBarAction(
-        label: 'تراجع',
+        label: tr('تراجع', 'Undo'),
         onPressed: () {
           setState(() {
             final insertIdx = index.clamp(0, widget.category.goals.length);
@@ -166,7 +176,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             target: parseNum(targetCtrl, 1),
             startValue: parseNum(startValCtrl, 95),
             isDecimal: isDecimal,
-            unit: isReverse ? 'كجم' : (existingGoal?.unit ?? ''),
+            unit: isReverse ? tr('كجم', 'kg') : (existingGoal?.unit ?? ''),
             mode: keepExcelReverse
                 ? GoalCalcMode.excelReverse
                 : (isReverse ? GoalCalcMode.reverse : GoalCalcMode.normal),
@@ -204,8 +214,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       Expanded(
                         child: Text(
                           isEditing
-                              ? 'تعديل الهدف'
-                              : 'هدف جديد في ${widget.category.name}',
+                              ? tr('تعديل الهدف', 'Edit Goal')
+                              : tr(
+                                  'هدف جديد في ${widget.category.displayName}',
+                                  'New Goal in ${widget.category.displayName}',
+                                ),
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
@@ -214,7 +227,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                       if (isEditing)
                         Container(
-                          margin: const EdgeInsets.only(left: 6),
+                          margin: const EdgeInsetsDirectional.only(end: 6),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
@@ -225,7 +238,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           ),
                           child: Text(
                             isPaused
-                                ? '⏸️ مؤجل'
+                                ? tr('⏸️ مؤجل', '⏸️ Paused')
                                 : '${previewPct.toStringAsFixed(isDecimal ? 1 : 0)}%',
                             style: TextStyle(
                               fontSize: 12,
@@ -250,8 +263,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     controller: titleCtrl,
                     decoration: InputDecoration(
                       isDense: true,
-                      labelText: 'اسم الهدف',
-                      hintText: 'مثال: قراءة كتب أو الوصول إلى 85 كجم',
+                      labelText: tr('اسم الهدف', 'Goal Title'),
+                      hintText: tr(
+                        'مثال: قراءة كتب أو الوصول إلى 85 كجم',
+                        'e.g., Read books or Reach 85 kg',
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -265,7 +281,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     runSpacing: 6,
                     children: [
                       _ModePillChip(
-                        label: 'هدف عادي',
+                        label: tr('هدف عادي', 'Normal Goal'),
                         selected: !isReverse,
                         activeColor: const Color(0xFF0D9488),
                         onTap: () => setSheetState(() {
@@ -274,7 +290,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         }),
                       ),
                       _ModePillChip(
-                        label: 'وزن (تنازلي)',
+                        label: tr('وزن (تنازلي)', 'Weight (Reverse)'),
                         selected: isReverse,
                         activeColor: const Color(0xFF0D9488),
                         onTap: () => setSheetState(() {
@@ -293,7 +309,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         }),
                       ),
                       _ModePillChip(
-                        label: 'كسور 0.1',
+                        label: tr('كسور 0.1', 'Decimals 0.1'),
                         selected: isDecimal,
                         activeColor: const Color(0xFF0D9488),
                         onTap: () => setSheetState(() {
@@ -304,7 +320,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // 4. Compact Quick Increment Bar (ONLY shown when editing an existing goal!)
+                  // 4. Compact Quick Increment Bar
                   if (isEditing) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -366,7 +382,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               children: [
                                 for (final step in [1.0, 5.0, 10.0, -1.0])
                                   Padding(
-                                    padding: const EdgeInsets.only(left: 6),
+                                    padding: const EdgeInsetsDirectional.only(
+                                        end: 6),
                                     child: FilledButton.tonal(
                                       style: FilledButton.styleFrom(
                                         minimumSize: const Size(42, 32),
@@ -406,9 +423,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                       currentCtrl.text =
                                           fmtSheetNum(previousValBeforeZero);
                                     }),
-                                    child: const Text(
-                                      'تراجع',
-                                      style: TextStyle(fontSize: 11.5),
+                                    child: Text(
+                                      tr('تراجع', 'Undo'),
+                                      style: const TextStyle(fontSize: 11.5),
                                     ),
                                   )
                                 else
@@ -429,9 +446,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                             isDecimal ? '0.0' : '0';
                                       });
                                     },
-                                    child: const Text(
-                                      'تصفير',
-                                      style: TextStyle(
+                                    child: Text(
+                                      tr('تصفير', 'Reset'),
+                                      style: const TextStyle(
                                         color: Colors.redAccent,
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
@@ -458,8 +475,14 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           decoration: InputDecoration(
                             isDense: true,
                             labelText: isReverse
-                                ? 'الوزن الحالي (كجم)'
-                                : 'اللي واصل له (الحالي)',
+                                ? tr(
+                                    'الوزن الحالي (كجم)',
+                                    'Current Weight (kg)',
+                                  )
+                                : tr(
+                                    'اللي واصل له (الحالي)',
+                                    'Current Progress',
+                                  ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -475,8 +498,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           onChanged: (_) => setSheetState(() {}),
                           decoration: InputDecoration(
                             isDense: true,
-                            labelText:
-                                isReverse ? 'الوزن المطلوب' : 'المطلوب (المستهدف)',
+                            labelText: isReverse
+                                ? tr('الوزن المطلوب', 'Target Weight')
+                                : tr('المطلوب (المستهدف)', 'Target Value'),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -497,7 +521,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       }),
                       decoration: InputDecoration(
                         isDense: true,
-                        labelText: 'الوزن عند البداية (كجم)',
+                        labelText: tr(
+                          'الوزن عند البداية (كجم)',
+                          'Starting Weight (kg)',
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -505,7 +532,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     ),
                   ],
 
-                  // 6. Optional Feature Toggle Pills (Collapsed by default so there's ZERO clutter!)
+                  // 6. Optional Feature Toggle Pills
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -513,8 +540,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     children: [
                       _OptionalTogglePill(
                         label: workingChecklist.isEmpty
-                            ? '+ خطوات فرعية'
-                            : '☑️ الخطوات (${workingChecklist.length})',
+                            ? tr('+ خطوات فرعية', '+ Sub-tasks')
+                            : tr(
+                                '☑️ الخطوات (${workingChecklist.length})',
+                                '☑️ Sub-tasks (${workingChecklist.length})',
+                              ),
                         active: showChecklistSection,
                         onTap: () => setSheetState(
                           () => showChecklistSection = !showChecklistSection,
@@ -522,8 +552,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                       _OptionalTogglePill(
                         label: noteCtrl.text.trim().isEmpty
-                            ? '+ ملاحظة'
-                            : '📝 ملاحظة',
+                            ? tr('+ ملاحظة', '+ Note')
+                            : tr('📝 ملاحظة', '📝 Note'),
                         active: showNoteSection,
                         onTap: () => setSheetState(
                           () => showNoteSection = !showNoteSection,
@@ -531,7 +561,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                       if (isEditing)
                         _OptionalTogglePill(
-                          label: isPaused ? '⏸️ مؤجل مؤقتاً' : '⏸️ تجميد مؤقت',
+                          label: isPaused
+                              ? tr('⏸️ مؤجل مؤقتاً', '⏸️ Paused')
+                              : tr('⏸️ تجميد مؤقت', '⏸️ Pause Goal'),
                           active: isPaused,
                           activeColor: Colors.amber,
                           onTap: () =>
@@ -573,7 +605,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                   },
                                   decoration: InputDecoration(
                                     isDense: true,
-                                    hintText: 'أضف خطوة فرعية أو عنوان كتاب...',
+                                    hintText: tr(
+                                      'أضف خطوة فرعية أو عنوان كتاب...',
+                                      'Add a sub-task or book title...',
+                                    ),
                                     contentPadding: const EdgeInsets.symmetric(
                                         horizontal: 10, vertical: 9),
                                     border: OutlineInputBorder(
@@ -602,8 +637,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                     subTaskCtrl.clear();
                                   });
                                 },
-                                child: const Text('إضافة',
-                                    style: TextStyle(fontSize: 12)),
+                                child: Text(
+                                  tr('إضافة', 'Add'),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ),
                             ],
                           ),
@@ -665,7 +702,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       onChanged: (_) => setSheetState(() {}),
                       decoration: InputDecoration(
                         isDense: true,
-                        labelText: 'ملاحظة على الهدف',
+                        labelText: tr('ملاحظة على الهدف', 'Goal Note'),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -673,7 +710,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     ),
                   ],
 
-                  // Optional Section C: Collapsible Trend Curve & History Log (Edit Mode Only)
+                  // Optional Section C: Collapsible Trend Curve & History Log
                   if (isEditing && existingGoal.history.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     InkWell(
@@ -695,11 +732,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '📈 منحنى التقدم وسجل التواريخ (${existingGoal.history.length})',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
+                            Expanded(
+                              child: Text(
+                                tr(
+                                  '📈 منحنى التقدم وسجل التواريخ (${existingGoal.history.length})',
+                                  '📈 Progress Trend & History (${existingGoal.history.length})',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                             Icon(
@@ -735,11 +777,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             ...existingGoal.history.reversed.take(5).map((h) {
                               final sign = h.delta > 0 ? '+' : '';
                               final deltaTxt = h.delta.abs() < 0.005
-                                  ? 'البداية'
+                                  ? tr('البداية', 'Start')
                                   : '$sign${existingGoal.formatValue(h.delta)}';
-                              final u = existingGoal.unit.isEmpty
-                                  ? ''
-                                  : ' ${existingGoal.unit}';
+                              final uLoc = trUnit(existingGoal.unit);
+                              final u = uLoc.isEmpty ? '' : ' $uLoc';
                               return Padding(
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 2),
@@ -792,7 +833,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           ),
                           onPressed: () {
                             final title = titleCtrl.text.trim().isEmpty
-                                ? 'هدف جديد'
+                                ? tr('هدف جديد', 'New Goal')
                                 : titleCtrl.text.trim();
                             final cur = parseNum(currentCtrl, 0);
                             final tgt = parseNum(targetCtrl, 1);
@@ -817,7 +858,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                         ? GoalCalcMode.reverse
                                         : GoalCalcMode.normal);
                                 if (isReverse && g.unit.isEmpty) {
-                                  g.unit = 'كجم';
+                                  g.unit = tr('كجم', 'kg');
                                 }
                                 g.note = noteCtrl.text.trim();
                                 g.checklist = workingChecklist;
@@ -842,7 +883,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                 target: tgt <= 0 ? 1 : tgt,
                                 startValue: stVal,
                                 isDecimal: isDecimal,
-                                unit: isReverse ? 'كجم' : '',
+                                unit: isReverse ? tr('كجم', 'kg') : '',
                                 mode: isReverse
                                     ? GoalCalcMode.reverse
                                     : GoalCalcMode.normal,
@@ -868,7 +909,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             }
                           },
                           child: Text(
-                            isEditing ? 'حفظ التعديلات' : 'حفظ الهدف',
+                            isEditing
+                                ? tr('حفظ التعديلات', 'Save Changes')
+                                : tr('حفظ الهدف', 'Save Goal'),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 15),
                           ),
@@ -889,7 +932,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             Navigator.pop(ctx);
                             _deleteGoalWithUndo(existingIndex, existingGoal);
                           },
-                          child: const Text('مسح'),
+                          child: Text(tr('مسح', 'Delete')),
                         ),
                       ],
                     ],
@@ -907,6 +950,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   Widget build(BuildContext context) {
     final palette = StitchPalette.of(context);
     final cat = widget.category;
+    final catName = cat.displayName;
     final catPct = cat.categoryPercentage(capAt100: widget.capAt100);
     final pausedCount = cat.goals.where((g) => g.isPaused).length;
 
@@ -939,7 +983,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      cat.name,
+                      catName,
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 16,
@@ -949,8 +993,14 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     const SizedBox(height: 2),
                     Text(
                       pausedCount > 0
-                          ? '${cat.activeGoals.length} نشط • $pausedCount مؤجل'
-                          : 'إنجاز المجال (${cat.goals.length} أهداف)',
+                          ? tr(
+                              '${cat.activeGoals.length} نشط • $pausedCount مؤجل',
+                              '${cat.activeGoals.length} active • $pausedCount paused',
+                            )
+                          : tr(
+                              'إنجاز المجال (${cat.goals.length} أهداف)',
+                              'Category progress (${cat.goals.length} goals)',
+                            ),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -962,7 +1012,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               ),
               if (cat.goals.length > 1)
                 IconButton(
-                  tooltip: 'ترتيب الأهداف بالسحب',
+                  tooltip: tr('ترتيب الأهداف بالسحب', 'Reorder goals'),
                   visualDensity: VisualDensity.compact,
                   onPressed: () =>
                       setState(() => _reorderMode = !_reorderMode),
@@ -1007,7 +1057,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       border: Border.all(color: palette.border),
                     ),
                     child: Text(
-                      'لا توجد أهداف بعد في ${cat.name}\nاضغط الزر بالأسفل لإضافة هدفك الأول 🎯',
+                      tr(
+                        'لا توجد أهداف بعد في $catName\nاضغط الزر بالأسفل لإضافة هدفك الأول 🎯',
+                        'No goals yet in $catName\nTap the button below to add your first goal 🎯',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: palette.muted,
@@ -1056,6 +1109,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         final stepAmt = g.isDecimal ? 0.1 : 1.0;
                         final isWeightGoal = g.mode == GoalCalcMode.reverse ||
                             g.mode == GoalCalcMode.excelReverse;
+                        final weightUnit = g.unit.trim().isEmpty
+                            ? tr('كجم', 'kg')
+                            : trUnit(g.unit);
                         final forgotten = !g.isPaused &&
                             g.daysSinceUpdate >= 18 &&
                             g.rawPercentage < 100;
@@ -1114,7 +1170,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                             8),
                                                   ),
                                                   child: Text(
-                                                    'هدف وزن عشري (0.1 كجم)',
+                                                    tr(
+                                                      'هدف وزن عشري (0.1 $weightUnit)',
+                                                      'Decimal Weight Goal (0.1 $weightUnit)',
+                                                    ),
                                                     style: TextStyle(
                                                       fontSize: 10.5,
                                                       fontWeight:
@@ -1149,12 +1208,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                               ],
                                             ),
                                             if (g.isPaused)
-                                              const Padding(
+                                              Padding(
                                                 padding:
-                                                    EdgeInsets.only(top: 3),
+                                                    const EdgeInsets.only(top: 3),
                                                 child: Text(
-                                                  '⏸️ مجمّد مؤقتاً (مستبعد من حسبة النسبة)',
-                                                  style: TextStyle(
+                                                  tr(
+                                                    '⏸️ مجمّد مؤقتاً (مستبعد من حسبة النسبة)',
+                                                    '⏸️ Paused temporarily (excluded from %)',
+                                                  ),
+                                                  style: const TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w700,
                                                     color: Color(0xFFD97706),
@@ -1191,7 +1253,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 padding: const EdgeInsets.only(
                                                     top: 3),
                                                 child: Text(
-                                                  '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
+                                                  tr(
+                                                    '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
+                                                    '⏳ Not updated for ${g.daysSinceUpdate} days',
+                                                  ),
                                                   style: const TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w700,
@@ -1214,7 +1279,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                           onPressed: () =>
                                               _toggleGoalPaused(g),
                                           child: Text(
-                                            'تفعيل ▶️',
+                                            tr('تفعيل ▶️', 'Resume ▶️'),
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w900,
@@ -1264,7 +1329,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                             child: Column(
                                               children: [
                                                 Text(
-                                                  'البداية',
+                                                  tr('البداية', 'Start'),
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.w600,
@@ -1273,7 +1338,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${g.formatValue(g.startValue)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  '${g.formatValue(g.startValue)} $weightUnit',
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.w800,
@@ -1292,7 +1357,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                             child: Column(
                                               children: [
                                                 Text(
-                                                  'الحالي',
+                                                  tr('الحالي', 'Current'),
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.w800,
@@ -1301,7 +1366,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${g.formatValue(g.current)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  '${g.formatValue(g.current)} $weightUnit',
                                                   style: TextStyle(
                                                     fontSize: 13.5,
                                                     fontWeight: FontWeight.w900,
@@ -1320,7 +1385,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                             child: Column(
                                               children: [
                                                 Text(
-                                                  'المطلوب',
+                                                  tr('المطلوب', 'Target'),
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.w600,
@@ -1329,7 +1394,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${g.formatValue(g.target)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  '${g.formatValue(g.target)} $weightUnit',
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.w800,
@@ -1434,7 +1499,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                         const SizedBox(width: 10),
                                         if (isWeightGoal) ...[
                                           _MiniStepBtn(
-                                            label: '-0.1 كجم',
+                                            label: '-0.1 $weightUnit',
                                             backgroundColor: cat.color,
                                             textColor: Colors.white,
                                             onTap: () =>
@@ -1490,7 +1555,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         FilledButton.icon(
           onPressed: () => _openGoalBottomSheet(),
           icon: const Icon(Icons.add_rounded),
-          label: Text('إضافة هدف جديد في ${cat.name}'),
+          label: Text(
+            tr(
+              'إضافة هدف جديد في $catName',
+              'Add New Goal in $catName',
+            ),
+          ),
           style: FilledButton.styleFrom(
             backgroundColor: palette.primary,
             foregroundColor: Colors.white,

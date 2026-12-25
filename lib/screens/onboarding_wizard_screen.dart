@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 class OnboardingWizardScreen extends StatefulWidget {
   final String initialYear;
+  final String languageCode;
+  final ValueChanged<String> onLanguageChanged;
   final Future<void> Function({
     required String year,
     required List<GoalCategory> categories,
@@ -14,6 +17,8 @@ class OnboardingWizardScreen extends StatefulWidget {
   const OnboardingWizardScreen({
     super.key,
     required this.initialYear,
+    this.languageCode = 'ar',
+    required this.onLanguageChanged,
     required this.onCompleteOnboarding,
     required this.onRestoreFromFile,
     required this.onRestoreFromText,
@@ -70,7 +75,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         result.add(
           GoalCategory(
             id: 'cat_${preset.iconKey}',
-            name: preset.label,
+            name: preset.localizedLabel,
             iconKey: preset.iconKey,
             colorValue: preset.colorValue,
             goals: [],
@@ -91,7 +96,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('إضافة مجال خاص'),
+          title: Text(tr('إضافة مجال خاص', 'Add Custom Category')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,16 +104,20 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
               TextField(
                 controller: nameCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'اسم المجال',
-                  hintText: 'مثال: التجارة أو الهوايات',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: tr('اسم المجال', 'Category Name'),
+                  hintText: tr(
+                    'مثال: التجارة أو الهوايات',
+                    'e.g., Business or Hobbies',
+                  ),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'اختر الأيقونة واللون:',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              Text(
+                tr('اختر الأيقونة واللون:', 'Choose Icon & Color:'),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -140,7 +149,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
+              child: Text(tr('إلغاء', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -158,7 +167,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 });
                 Navigator.pop(ctx);
               },
-              child: const Text('إضافة'),
+              child: Text(tr('إضافة', 'Add')),
             ),
           ],
         ),
@@ -171,19 +180,27 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('استعادة من نص النسخة الاحتياطية'),
+        title: Text(
+          tr(
+            'استعادة من نص النسخة الاحتياطية',
+            'Restore from Backup JSON Code',
+          ),
+        ),
         content: TextField(
           controller: pasteCtrl,
           maxLines: 6,
-          decoration: const InputDecoration(
-            hintText: 'الصق كود النسخة الاحتياطية (JSON) هنا...',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: tr(
+              'الصق كود النسخة الاحتياطية (JSON) هنا...',
+              'Paste your backup JSON code here...',
+            ),
+            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
+            child: Text(tr('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () async {
@@ -192,7 +209,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
               Navigator.pop(ctx);
               await widget.onRestoreFromText(raw);
             },
-            child: const Text('استعادة الآن'),
+            child: Text(tr('استعادة الآن', 'Restore Now')),
           ),
         ],
       ),
@@ -218,7 +235,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           target: target <= 0 ? 1.0 : target,
           mode: _firstGoalIsWeight ? GoalCalcMode.reverse : GoalCalcMode.normal,
           isDecimal: _firstGoalIsDecimal || _firstGoalIsWeight,
-          unit: _firstGoalIsWeight ? 'كجم' : '',
+          unit: _firstGoalIsWeight ? tr('كجم', 'kg') : '',
           startValue: startW,
         ),
       );
@@ -228,7 +245,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     if (_enableWeeklyReminder) {
       initialRem = ReminderSchedule(
         id: 'rem_weekly_default',
-        title: 'مراجعة أهدافي الأسبوعية',
+        title: tr('مراجعة أهدافي الأسبوعية', 'Weekly Goals Review'),
         hour: _reminderTime.hour,
         minute: _reminderTime.minute,
         repeatType: ReminderRepeatType.weeklyDays,
@@ -244,6 +261,32 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     );
   }
 
+  Widget _buildLanguagePillButton(String code, String label) {
+    final active = AppLang.code == code;
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: () {
+        if (AppLang.code == code) return;
+        widget.onLanguageChanged(code);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF0D9488) : Colors.transparent,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w900,
+            color: active ? Colors.white : const Color(0xFF0D9488),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -252,10 +295,55 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Top bar: Step indicator + Arabic/English user selector
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        tr(
+                          'خطوة ${_step + 1} من 4',
+                          'Step ${_step + 1} of 4',
+                        ),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: const Color(0xFF14B8A6),
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF0D9488).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildLanguagePillButton('ar', 'العربية'),
+                            _buildLanguagePillButton('en', 'English'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               // Step Progress Bar
               Row(
                 children: List.generate(4, (idx) {
@@ -263,7 +351,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                   return Expanded(
                     child: Container(
                       height: 5,
-                      margin: EdgeInsets.only(left: idx < 3 ? 6 : 0),
+                      margin: EdgeInsetsDirectional.only(
+                        end: idx < 3 ? 6 : 0,
+                      ),
                       decoration: BoxDecoration(
                         color: active
                             ? const Color(0xFF0D9488)
@@ -273,14 +363,6 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                     ),
                   );
                 }),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'خطوة ${_step + 1} من 4',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: const Color(0xFF14B8A6),
-                  fontWeight: FontWeight.w800,
-                ),
               ),
               const SizedBox(height: 12),
 
@@ -305,7 +387,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text('السابق'),
+                      child: Text(tr('السابق', 'Back')),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -327,7 +409,12 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                         ),
                       ),
                       child: Text(
-                        _step < 3 ? 'التالي' : 'ابدأ رحلتي السنوية 🎯',
+                        _step < 3
+                            ? tr('التالي', 'Next')
+                            : tr(
+                                'ابدأ رحلتي السنوية 🎯',
+                                'Start My Annual Plan 🎯',
+                              ),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
@@ -361,7 +448,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               width: 62,
               height: 62,
@@ -375,22 +462,28 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 size: 34,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Text(
-              'أهلاً بك في أهدافي السنوية',
+              tr(
+                'أهلاً بك في أهدافي السنوية',
+                'Welcome to Annual Goals',
+              ),
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'بديلك البسيط والأنيق عن جداول الإكسل لمتابعة أهدافك طوال السنة بدائرة بيانية واضحة وإشعارات تذكير ذكية.',
+              tr(
+                'بديلك البسيط والأنيق عن جداول الإكسل لمتابعة أهدافك طوال السنة بدائرة بيانية واضحة وإشعارات تذكير ذكية.',
+                'Your clean, modern alternative to Excel spreadsheets for tracking annual goals on one clear screen with smart reminders.',
+              ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 height: 1.55,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -398,24 +491,30 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                     .withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.shield_outlined,
+                  const Icon(Icons.shield_outlined,
                       color: Color(0xFF10B981), size: 22),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'خصوصية تامة 100%: جميع أهدافك وأرقامك تُحفظ محلياً على جهازك فقط، ولا يراها أي شخص آخر.',
-                      style: TextStyle(fontSize: 12.5, height: 1.45),
+                      tr(
+                        'خصوصية تامة 100%: جميع أهدافك وأرقامك تُحفظ محلياً على جهازك فقط، ولا يراها أي شخص آخر.',
+                        '100% Private & Offline: All your goals and numbers stay strictly on your device with no account or server.',
+                      ),
+                      style: const TextStyle(fontSize: 12.5, height: 1.45),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            const Text(
-              'اختر السنة التي تريد البدء بمتابعتها:',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            const SizedBox(height: 22),
+            Text(
+              tr(
+                'اختر السنة التي تريد البدء بمتابعتها:',
+                'Select the year you want to track:',
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
             ),
             const SizedBox(height: 10),
             Row(
@@ -440,11 +539,14 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 26),
             const Divider(),
             const SizedBox(height: 12),
             Text(
-              'هل لديك نسخة احتياطية سابقة (أو نقلت لجهاز جديد)؟',
+              tr(
+                'هل لديك نسخة احتياطية سابقة (أو نقلت لجهاز جديد)؟',
+                'Already have a backup from another device?',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,
@@ -454,7 +556,12 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             OutlinedButton.icon(
               onPressed: widget.onRestoreFromFile,
               icon: const Icon(Icons.restore_rounded, size: 19),
-              label: const Text('استعادة بياناتي من ملف نسخة احتياطية'),
+              label: Text(
+                tr(
+                  'استعادة بياناتي من ملف نسخة احتياطية',
+                  'Restore Data from Backup File',
+                ),
+              ),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
@@ -466,16 +573,22 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             Center(
               child: TextButton(
                 onPressed: _showPasteBackupDialog,
-                child: const Text(
-                  'أو لصق كود النسخة الاحتياطية كنص',
-                  style: TextStyle(fontSize: 12),
+                child: Text(
+                  tr(
+                    'أو لصق كود النسخة الاحتياطية كنص',
+                    'Or paste backup JSON code',
+                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             ),
             const SizedBox(height: 12),
             Center(
               child: Text(
-                'تواصل مع المطور: alkandri13@gmail.com',
+                tr(
+                  'تواصل مع المطور: alkandri13@gmail.com',
+                  'Developer Contact: alkandri13@gmail.com',
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontSize: 11.5,
@@ -490,14 +603,20 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'اختر مجالات حياتك لسنة $_selectedYear',
+              tr(
+                'اختر مجالات حياتك لسنة $_selectedYear',
+                'Choose Your Life Categories for $_selectedYear',
+              ),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'حدد المجالات التي تهمك (تقدر تضيف أو تعدل أو تمسح أي مجال لاحقاً بأي وقت):',
+              tr(
+                'حدد المجالات التي تهمك (تقدر تضيف أو تعدل أو تمسح أي مجال لاحقاً بأي وقت):',
+                'Select the categories you care about (you can add, edit, or delete categories anytime):',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 height: 1.5,
@@ -506,41 +625,57 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'المجالات المختارة: ${chosenCats.length}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF14B8A6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      tr(
+                        'المجالات المختارة: ${chosenCats.length}',
+                        'Selected: ${chosenCats.length}',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF14B8A6),
+                      ),
+                    ),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      final all7 = CategoryIconCatalog.presets
-                          .take(7)
-                          .map((p) => p.iconKey)
-                          .toList();
-                      if (_selectedPresetKeys.length == all7.length) {
-                        _selectedPresetKeys.clear();
-                      } else {
-                        _selectedPresetKeys.addAll(all7);
-                      }
-                    });
-                  },
-                  icon: Icon(
-                    _selectedPresetKeys.length == 7
-                        ? Icons.deselect_rounded
-                        : Icons.done_all_rounded,
-                    size: 17,
-                  ),
-                  label: Text(
-                    _selectedPresetKeys.length == 7
-                        ? 'إلغاء التحديد'
-                        : 'تحديد الكل',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          final all7 = CategoryIconCatalog.presets
+                              .take(7)
+                              .map((p) => p.iconKey)
+                              .toList();
+                          if (_selectedPresetKeys.length == all7.length) {
+                            _selectedPresetKeys.clear();
+                          } else {
+                            _selectedPresetKeys.addAll(all7);
+                          }
+                        });
+                      },
+                      icon: Icon(
+                        _selectedPresetKeys.length == 7
+                            ? Icons.deselect_rounded
+                            : Icons.done_all_rounded,
+                        size: 17,
+                      ),
+                      label: Text(
+                        _selectedPresetKeys.length == 7
+                            ? tr('إلغاء التحديد', 'Deselect All')
+                            : tr('تحديد الكل', 'Select All'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -593,7 +728,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            preset.label,
+                            preset.localizedLabel,
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 14,
@@ -631,7 +766,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          custom.name,
+                          custom.displayName,
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -650,7 +785,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             OutlinedButton.icon(
               onPressed: _showAddCustomCategoryDialog,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('إضافة مجال خاص باسمك'),
+              label: Text(
+                tr('إضافة مجال خاص باسمك', 'Add Your Own Custom Category'),
+              ),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
@@ -667,7 +804,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'البداية بصفحة فارغة تماماً',
+                tr('البداية بصفحة فارغة تماماً', 'Starting with a Clean Slate'),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w900,
                 ),
@@ -680,9 +817,12 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                       .withValues(alpha: 0.32),
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: const Text(
-                  'لم تختر أي مجال في الخطوة السابقة — سيفتح التطبيق فارغاً تماماً (0 مجالات و0 أهداف) لتضيف مجالاتك وأهدافك بنفسك وقت ما تحب، أو اضغط (السابق) للتأشير على المجالات التي تناسبك.',
-                  style: TextStyle(fontSize: 13.5, height: 1.6),
+                child: Text(
+                  tr(
+                    'لم تختر أي مجال في الخطوة السابقة — سيفتح التطبيق فارغاً تماماً (0 مجالات و0 أهداف) لتضيف مجالاتك وأهدافك بنفسك وقت ما تحب، أو اضغط (السابق) للتأشير على المجالات التي تناسبك.',
+                    'You selected 0 categories — the app will open completely empty so you can build your own categories and goals whenever you like, or tap Back to pick starter categories.',
+                  ),
+                  style: const TextStyle(fontSize: 13.5, height: 1.6),
                 ),
               ),
             ],
@@ -694,23 +834,26 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'لنجرب إضافة أول هدف لك',
+              tr('لنجرب إضافة أول هدف لك', 'Add Your First Goal (Optional)'),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'مثال بسيط خطوة بخطوة: اختر المجال، اكتب الهدف، وحدد الرقم المطلوب (أو اتركه فارغاً لتضيف أهدافك لاحقاً):',
+              tr(
+                'مثال بسيط خطوة بخطوة: اختر المجال، اكتب الهدف، وحدد الرقم المطلوب (أو اتركه فارغاً لتضيف أهدافك لاحقاً):',
+                'Pick a category, enter a goal title & target number, or leave it blank to add goals later:',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 height: 1.5,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              '1. اختر المجال:',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            Text(
+              tr('1. اختر المجال:', '1. Choose Category:'),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -721,7 +864,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 final active = i == safeCatIdx;
                 return ChoiceChip(
                   avatar: Icon(c.iconData, size: 16, color: c.color),
-                  label: Text(c.name),
+                  label: Text(c.displayName),
                   selected: active,
                   onSelected: (_) =>
                       setState(() => _selectedCatIndexForFirstGoal = i),
@@ -729,15 +872,21 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
               }),
             ),
             const SizedBox(height: 16),
-            const Text(
-              '2. اكتب اسم الهدف (أو اضغط مثالاً جاهزاً):',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            Text(
+              tr(
+                '2. اكتب اسم الهدف (أو اضغط مثالاً جاهزاً):',
+                '2. Goal Title (or tap a quick example):',
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: _goalTitleCtrl,
               decoration: InputDecoration(
-                hintText: 'مثال: قراءة 10 كتب أو المشي أسبوعياً',
+                hintText: tr(
+                  'مثال: قراءة 10 كتب أو المشي أسبوعياً',
+                  'e.g., Read 12 books or Weekly workout',
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -749,10 +898,12 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
               runSpacing: 6,
               children: [
                 ActionChip(
-                  label: const Text('قراءة 12 كتاب',
-                      style: TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    tr('قراءة 12 كتاب', 'Read 12 books'),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   onPressed: () => setState(() {
-                    _goalTitleCtrl.text = 'قراءة كتب';
+                    _goalTitleCtrl.text = tr('قراءة كتب', 'Read books');
                     _goalTargetCtrl.text = '12';
                     _goalCurrentCtrl.text = '0';
                     _firstGoalIsWeight = false;
@@ -760,10 +911,15 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                   }),
                 ),
                 ActionChip(
-                  label: const Text('الوصول إلى وزن 80.0 كجم',
-                      style: TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    tr('الوصول إلى وزن 80.0 كجم', 'Reach 80.0 kg weight'),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   onPressed: () => setState(() {
-                    _goalTitleCtrl.text = 'الوصول إلى الوزن المثالي';
+                    _goalTitleCtrl.text = tr(
+                      'الوصول إلى الوزن المثالي',
+                      'Reach target weight',
+                    );
                     _goalStartWeightCtrl.text = '92.5';
                     _goalCurrentCtrl.text = '92.5';
                     _goalTargetCtrl.text = '80.0';
@@ -772,10 +928,15 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                   }),
                 ),
                 ActionChip(
-                  label: const Text('ادخار شهري (12 شهر)',
-                      style: TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    tr('ادخار شهري (12 شهر)', 'Monthly savings (12 mo)'),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   onPressed: () => setState(() {
-                    _goalTitleCtrl.text = 'ادخار واستثمار شهري';
+                    _goalTitleCtrl.text = tr(
+                      'ادخار واستثمار شهري',
+                      'Monthly savings & investing',
+                    );
                     _goalTargetCtrl.text = '12';
                     _goalCurrentCtrl.text = '0';
                     _firstGoalIsWeight = false;
@@ -787,9 +948,13 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             const SizedBox(height: 16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'هدف إنقاص وزن (يدعم الكيلو والغرام 0.1)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              title: Text(
+                tr(
+                  'هدف إنقاص وزن (يدعم الكيلو والغرام 0.1)',
+                  'Weight-loss goal (supports decimals like 0.1 kg)',
+                ),
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
               value: _firstGoalIsWeight,
               onChanged: (v) => setState(() {
@@ -803,7 +968,10 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: 'الوزن عند البداية (كجم)',
+                  labelText: tr(
+                    'الوزن عند البداية (كجم)',
+                    'Starting Weight (kg)',
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -820,8 +988,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
                       labelText: _firstGoalIsWeight
-                          ? 'الوزن المطلوب'
-                          : 'الرقم المطلوب',
+                          ? tr('الوزن المطلوب', 'Target Weight')
+                          : tr('الرقم المطلوب', 'Target Value'),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -836,8 +1004,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
                       labelText: _firstGoalIsWeight
-                          ? 'الوزن الحالي'
-                          : 'اللي واصل له',
+                          ? tr('الوزن الحالي', 'Current Weight')
+                          : tr('اللي واصل له', 'Current Value'),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -854,14 +1022,17 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'إشعار المتابعة الذاتية 🔔',
+              tr('إشعار المتابعة الذاتية 🔔', 'Self Check-In Reminder 🔔'),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'سر تحقيق أهداف السنة هو المراجعة المستمرة. حدد متى نذكرك لمتابعة تقدمك (وتقدر تضيف إشعارات مخصصة أكثر لاحقاً):',
+              tr(
+                'سر تحقيق أهداف السنة هو المراجعة المستمرة. حدد متى نذكرك لمتابعة تقدمك (وتقدر تضيف إشعارات مخصصة أكثر لاحقاً):',
+                'Consistency is the secret to achieving annual goals. Choose when to receive your check-in reminder:',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 height: 1.5,
@@ -880,9 +1051,12 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'تفعيل تذكير المراجعة الأسبوعية',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                    title: Text(
+                      tr(
+                        'تفعيل تذكير المراجعة الأسبوعية',
+                        'Enable Weekly Review Reminder',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     value: _enableWeeklyReminder,
                     onChanged: (v) =>
@@ -892,8 +1066,10 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                     const Divider(),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('وقت الإشعار',
-                          style: TextStyle(fontSize: 13.5)),
+                      title: Text(
+                        tr('وقت الإشعار', 'Reminder Time'),
+                        style: const TextStyle(fontSize: 13.5),
+                      ),
                       trailing: OutlinedButton(
                         onPressed: () async {
                           final picked = await showTimePicker(
@@ -911,24 +1087,28 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'يوم المراجعة الأسبوعية:',
-                      style:
-                          TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    Text(
+                      tr('يوم المراجعة الأسبوعية:', 'Day of the Week:'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: ReminderSchedule.arabicWeekdayNames.entries
-                          .map((entry) {
-                        final selected = _reminderWeekday == entry.key;
+                      children: ReminderSchedule.arabicWeekdayNames.keys
+                          .map((dayCode) {
+                        final selected = _reminderWeekday == dayCode;
                         return ChoiceChip(
-                          label: Text(entry.value,
-                              style: const TextStyle(fontSize: 12)),
+                          label: Text(
+                            trWeekdayFull(dayCode),
+                            style: const TextStyle(fontSize: 12),
+                          ),
                           selected: selected,
                           onSelected: (_) =>
-                              setState(() => _reminderWeekday = entry.key),
+                              setState(() => _reminderWeekday = dayCode),
                         );
                       }).toList(),
                     ),
@@ -946,14 +1126,17 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                   color: const Color(0xFF0D9488).withValues(alpha: 0.3),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.backup_outlined, color: Color(0xFF14B8A6)),
-                  SizedBox(width: 10),
+                  const Icon(Icons.backup_outlined, color: Color(0xFF14B8A6)),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'نصيحة: من تبويب (الإعدادات) يمكنك حفظ نسخة احتياطية على iCloud أو Google Drive أو الواتساب بأي وقت لحماية أهدافك لو تغير جهازك.',
-                      style: TextStyle(fontSize: 12, height: 1.45),
+                      tr(
+                        'نصيحة: من تبويب (الإعدادات) يمكنك حفظ نسخة احتياطية على iCloud أو Google Drive أو الواتساب بأي وقت لحماية أهدافك لو تغير جهازك.',
+                        'Tip: From Settings you can export a local JSON backup to Google Drive or iCloud anytime so your goals stay safe.',
+                      ),
+                      style: const TextStyle(fontSize: 12, height: 1.45),
                     ),
                   ),
                 ],

@@ -9,6 +9,7 @@ import '../services/home_widget_service.dart';
 import '../services/pdf_report_service.dart';
 import '../services/storage_backup_service.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/app_strings.dart';
 import '../utils/pin_security.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/pie_chart_widget.dart';
@@ -42,9 +43,11 @@ class SettingsBackupScreen extends StatefulWidget {
 
 class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
   String _formatBackupDate(String? iso) {
-    if (iso == null || iso.isEmpty) return 'لم يتم حفظ نسخة خارجية بعد';
+    if (iso == null || iso.isEmpty) {
+      return tr('لم يتم حفظ نسخة خارجية بعد', 'No external backup saved yet');
+    }
     final dt = DateTime.tryParse(iso);
-    if (dt == null) return 'محفوظة';
+    if (dt == null) return tr('محفوظة', 'Saved');
     return '${dt.year}/${dt.month.toString().padLeft(2, '0')}/${dt.day.toString().padLeft(2, '0')}';
   }
 
@@ -62,13 +65,21 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('رمز PIN الاحتياطي (4 إلى 6 أرقام)'),
+          title: Text(
+            tr(
+              'رمز PIN الاحتياطي (4 إلى 6 أرقام)',
+              'Backup PIN Code (4 to 6 digits)',
+            ),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'يُحفظ الرمز مشفراً باتجاه واحد (PBKDF2-SHA256) على جهازك فقط لفتح التطبيق مع البصمة:',
-                style: TextStyle(fontSize: 12.5),
+              Text(
+                tr(
+                  'يُحفظ الرمز مشفراً باتجاه واحد (PBKDF2-SHA256) على جهازك فقط لفتح التطبيق مع البصمة:',
+                  'Stored one-way hashed (PBKDF2-SHA256) locally on your device for unlocking alongside biometrics:',
+                ),
+                style: const TextStyle(fontSize: 12.5),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -78,7 +89,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 obscureText: true,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  labelText: 'أدخل 4 إلى 6 أرقام',
+                  labelText: tr('أدخل 4 إلى 6 أرقام', 'Enter 4 to 6 digits'),
                   errorText: pinError,
                   border: const OutlineInputBorder(),
                 ),
@@ -88,14 +99,17 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
+              child: Text(tr('إلغاء', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
                 final pin = pinCtrl.text.trim();
                 if (!PinSecurityHelper.isValidPinFormat(pin)) {
                   setDialogState(() {
-                    pinError = 'يجب إدخال رمز مكوّن من 4 إلى 6 أرقام';
+                    pinError = tr(
+                      'يجب إدخال رمز مكوّن من 4 إلى 6 أرقام',
+                      'Please enter a 4 to 6 digit numeric PIN',
+                    );
                   });
                   return;
                 }
@@ -106,7 +120,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 widget.onSettingsChanged();
                 Navigator.pop(ctx);
               },
-              child: const Text('تفعيل القفل'),
+              child: Text(tr('تفعيل القفل', 'Enable Lock')),
             ),
           ],
         ),
@@ -137,14 +151,21 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'النسخ والاستعادة السريعة بالنص',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              Text(
+                tr(
+                  'النسخ والاستعادة السريعة بالنص',
+                  'Quick Copy & Paste JSON Backup',
+                ),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'يمكنك نسخ كود أهدافك والاحتفاظ به في الملاحظات أو إرساله لنفسك بالواتساب، أو لصق كود سابق لاستعادته فوراً:',
-                style: TextStyle(fontSize: 12.5, height: 1.45),
+              Text(
+                tr(
+                  'يمكنك نسخ كود أهدافك والاحتفاظ به في الملاحظات أو إرساله لنفسك بالواتساب، أو لصق كود سابق لاستعادته فوراً:',
+                  'Copy your goals JSON code to save in Notes/Messages, or paste a previous backup code below to restore:',
+                ),
+                style: const TextStyle(fontSize: 12.5, height: 1.45),
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -158,13 +179,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   if (mounted) {
                     showAppSnackBar(
                       context,
-                      message:
-                          'تم نسخ كود النسخة الاحتياطية للحافظة بنجاح 📋',
+                      message: tr(
+                        'تم نسخ كود النسخة الاحتياطية للحافظة بنجاح 📋',
+                        'Backup JSON code copied to clipboard 📋',
+                      ),
                     );
                   }
                 },
                 icon: const Icon(Icons.copy_rounded),
-                label: const Text('نسخ بياناتي الحالية للحافظة'),
+                label: Text(
+                  tr(
+                    'نسخ بياناتي الحالية للحافظة',
+                    'Copy Current Data to Clipboard',
+                  ),
+                ),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF0D9488),
                   foregroundColor: Colors.white,
@@ -176,10 +204,13 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               TextField(
                 controller: pasteCtrl,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'استعادة من كود منسوخ',
-                  hintText: 'الصق كود النسخة الاحتياطية هنا...',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: tr('استعادة من كود منسوخ', 'Restore from Copied Code'),
+                  hintText: tr(
+                    'الصق كود النسخة الاحتياطية هنا...',
+                    'Paste your backup JSON code here...',
+                  ),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -191,7 +222,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   await widget.onRestoreFromText(txt);
                 },
                 icon: const Icon(Icons.download_done_rounded),
-                label: const Text('استعادة البيانات من الكود الملصوق'),
+                label: Text(
+                  tr(
+                    'استعادة البيانات من الكود الملصوق',
+                    'Restore Data from Pasted Code',
+                  ),
+                ),
               ),
             ],
           ),
@@ -211,28 +247,35 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('بدء سنة جديدة 📅'),
+          title: Text(tr('بدء سنة جديدة 📅', 'Start a New Year 📅')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: yrCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'السنة الجديدة',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: tr('السنة الجديدة', 'New Year'),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'نسخ مجالات وأهداف السنة الحالية مع تصفير الأرقام',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                title: Text(
+                  tr(
+                    'نسخ مجالات وأهداف السنة الحالية مع تصفير الأرقام',
+                    'Copy current categories & goals with progress reset to zero',
+                  ),
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w700),
                 ),
-                subtitle: const Text(
-                  'تبقى سنتك القديمة محفوظة في الأرشيف للمقارنة',
-                  style: TextStyle(fontSize: 11.5),
+                subtitle: Text(
+                  tr(
+                    'تبقى سنتك القديمة محفوظة في الأرشيف للمقارنة',
+                    'Your previous year stays archived safely for comparison',
+                  ),
+                  style: const TextStyle(fontSize: 11.5),
                 ),
                 value: copyCategoriesAndGoals,
                 onChanged: (v) =>
@@ -243,7 +286,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
+              child: Text(tr('إلغاء', 'Cancel')),
             ),
             FilledButton(
               onPressed: () async {
@@ -252,7 +295,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 Navigator.pop(ctx);
                 await widget.onCreateNewYear(yr, copyCategoriesAndGoals);
               },
-              child: const Text('إنشاء السنة'),
+              child: Text(tr('إنشاء السنة', 'Create Year')),
             ),
           ],
         ),
@@ -296,7 +339,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'حصاد أهدافي السنوية • ${plan.year}',
+                            tr(
+                              'حصاد أهدافي السنوية • ${plan.year}',
+                              'Annual Goals Wrapped • ${plan.year}',
+                            ),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,
@@ -317,7 +363,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                           if (!hideGoalCounts) ...[
                             const SizedBox(height: 10),
                             Text(
-                              'الأهداف المكتملة: ${plan.completedGoalsCount} من ${plan.totalGoalsCount}',
+                              tr(
+                                'الأهداف المكتملة: ${plan.completedGoalsCount} من ${plan.totalGoalsCount}',
+                                'Completed Goals: ${plan.completedGoalsCount} of ${plan.totalGoalsCount}',
+                              ),
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 12.5,
@@ -328,7 +377,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                           if (topCat != null) ...[
                             const SizedBox(height: 6),
                             Text(
-                              'أعلى مجال إنجازاً: ${topCat.name} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
+                              tr(
+                                'أعلى مجال إنجازاً: ${topCat.displayName} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
+                                'Top Category: ${topCat.displayName} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
+                              ),
                               style: const TextStyle(
                                 color: Color(0xFF14B8A6),
                                 fontSize: 12.5,
@@ -343,9 +395,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   const SizedBox(height: 10),
                   SwitchListTile(
                     dense: true,
-                    title: const Text(
-                      'إخفاء عدد الأهداف وعرض النسب فقط',
-                      style: TextStyle(fontSize: 12),
+                    title: Text(
+                      tr(
+                        'إخفاء عدد الأهداف وعرض النسب فقط',
+                        'Hide goal counts and show percentages only',
+                      ),
+                      style: const TextStyle(fontSize: 12),
                     ),
                     value: hideGoalCounts,
                     onChanged: (v) =>
@@ -378,13 +433,15 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                             } catch (_) {}
                           },
                           icon: const Icon(Icons.share_rounded, size: 18),
-                          label: const Text('حفظ / مشاركة كصورة'),
+                          label: Text(
+                            tr('حفظ / مشاركة كصورة', 'Save / Share Image'),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('إغلاق'),
+                        child: Text(tr('إغلاق', 'Close')),
                       ),
                     ],
                   ),
@@ -397,14 +454,133 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
     );
   }
 
+  Widget _buildLanguageOptionChip({
+    required StitchPalette palette,
+    required String code,
+    required String label,
+    required String sublabel,
+  }) {
+    final active = widget.db.languageCode == code;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          if (widget.db.languageCode == code) return;
+          setState(() {
+            widget.db.languageCode = code;
+            AppLang.setCode(code);
+          });
+          widget.onSettingsChanged();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+          decoration: BoxDecoration(
+            color: active ? palette.primarySoft : palette.surfaceAlt,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: active ? palette.primary : palette.border,
+              width: active ? 1.8 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                active
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 17,
+                color: active ? palette.primary : palette.muted,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13.5,
+                        color: active ? palette.primary : palette.text,
+                      ),
+                    ),
+                    Text(
+                      sublabel,
+                      style: TextStyle(
+                        fontSize: 10.8,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = StitchPalette.of(context);
     final warnBackup = _needsBackupReminder(widget.db.lastBackupAtIso);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        // 0. APP LANGUAGE SELECTOR CARD (Arabic / English user choice)
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: palette.border),
+            boxShadow: palette.subtleShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.language_rounded, color: palette.primary, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    tr('لغة التطبيق / App Language', 'App Language / لغة التطبيق'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      color: palette.text,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _buildLanguageOptionChip(
+                    palette: palette,
+                    code: 'ar',
+                    label: 'العربية',
+                    sublabel: 'من اليمين لليسار (RTL)',
+                  ),
+                  const SizedBox(width: 10),
+                  _buildLanguageOptionChip(
+                    palette: palette,
+                    code: 'en',
+                    label: 'English',
+                    sublabel: 'Left to Right (LTR)',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
         // 1. BACKUP & RESTORE CARD (Top priority so goals are never lost if phone breaks!)
         Container(
           padding: const EdgeInsets.all(16),
@@ -426,18 +602,24 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   const Icon(Icons.cloud_upload_rounded,
                       color: Color(0xFF14B8A6)),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'النسخ الاحتياطي والاستعادة (Backup)',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                      tr(
+                        'النسخ الاحتياطي والاستعادة (Backup)',
+                        'Local Backup & Restore',
+                      ),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w900, fontSize: 15),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
-                'احفظ نسخة خارجية على (Google Drive أو iCloud أو الواتساب لنفسك) حتى لا تضيع أهدافك أبداً لو تعطل الجهاز:',
+                tr(
+                  'احفظ نسخة خارجية على (Google Drive أو iCloud أو الواتساب لنفسك) حتى لا تضيع أهدافك أبداً لو تعطل الجهاز:',
+                  'Save an external backup file (to Google Drive, iCloud, or your files) so your annual goals are never lost:',
+                ),
                 style: TextStyle(
                   fontSize: 12,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -446,7 +628,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'آخر نسخة احتياطية: ${_formatBackupDate(widget.db.lastBackupAtIso)}',
+                tr(
+                  'آخر نسخة احتياطية: ${_formatBackupDate(widget.db.lastBackupAtIso)}',
+                  'Last backup: ${_formatBackupDate(widget.db.lastBackupAtIso)}',
+                ),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -460,7 +645,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   setState(() {});
                 },
                 icon: const Icon(Icons.save_alt_rounded, size: 19),
-                label: const Text('حفظ ومشاركة نسخة احتياطية (.json)'),
+                label: Text(
+                  tr(
+                    'حفظ ومشاركة نسخة احتياطية (.json)',
+                    'Export & Share Backup (.json)',
+                  ),
+                ),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF0D9488),
                   foregroundColor: Colors.white,
@@ -474,7 +664,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               OutlinedButton.icon(
                 onPressed: widget.onRestoreFromFile,
                 icon: const Icon(Icons.restore_page_rounded, size: 19),
-                label: const Text('استعادة أهدافي من ملف نسخة احتياطية'),
+                label: Text(
+                  tr(
+                    'استعادة أهدافي من ملف نسخة احتياطية',
+                    'Restore Goals from Backup File',
+                  ),
+                ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 11),
                   shape: RoundedRectangleBorder(
@@ -484,9 +679,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               TextButton(
                 onPressed: _showTextBackupDialog,
-                child: const Text(
-                  'نسخ أو لصق كود النسخة الاحتياطية كنص سريع',
-                  style: TextStyle(fontSize: 12),
+                child: Text(
+                  tr(
+                    'نسخ أو لصق كود النسخة الاحتياطية كنص سريع',
+                    'Copy or Paste Backup JSON Code',
+                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             ],
@@ -508,14 +706,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 ListTile(
                   leading: const Icon(Icons.bolt_rounded,
                       color: Color(0xFFF97316)),
-                  title: const Text(
-                    'الجرد الشهري السريع للأهداف بدقيقة',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  title: Text(
+                    tr(
+                      'الجرد الشهري السريع للأهداف بدقيقة',
+                      '1-Minute Quick Goals Check-In',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
                   ),
-                  subtitle: const Text(
-                    'مراجعة وتحديث جميع أهدافك ورا بعض بشاشة واحدة',
-                    style: TextStyle(fontSize: 11.5),
+                  subtitle: Text(
+                    tr(
+                      'مراجعة وتحديث جميع أهدافك ورا بعض بشاشة واحدة',
+                      'Review and update all your active goals sequentially',
+                    ),
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: widget.onOpenQuickReview,
@@ -525,9 +729,13 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ListTile(
                 leading: const Icon(Icons.calendar_month_rounded,
                     color: Color(0xFF38BDF8)),
-                title: const Text(
-                  'بدء سنة جديدة (نسخ الأهداف وتصفير الأرقام)',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'بدء سنة جديدة (نسخ الأهداف وتصفير الأرقام)',
+                    'Start New Year (Clone Goals & Reset Progress)',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _showStartNewYearDialog,
@@ -537,7 +745,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 leading: const Icon(Icons.table_chart_rounded,
                     color: Color(0xFF10B981)),
                 title: Text(
-                  'تصدير جدول سنة ${widget.db.activeYear} كملف Excel',
+                  tr(
+                    'تصدير جدول سنة ${widget.db.activeYear} كملف Excel',
+                    'Export ${widget.db.activeYear} Plan as Excel (.xlsx)',
+                  ),
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
@@ -552,13 +763,19 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 leading: const Icon(Icons.picture_as_pdf_rounded,
                     color: Color(0xFFF43F5E)),
                 title: Text(
-                  'تصدير التقرير السنوي لسنة ${widget.db.activeYear} كملف PDF',
+                  tr(
+                    'تصدير التقرير السنوي لسنة ${widget.db.activeYear} كملف PDF',
+                    'Export ${widget.db.activeYear} Annual Report as PDF',
+                  ),
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  'تقرير رسمي ملون يشمل الدائرة وترتيب المجالات وجدول الأهداف',
-                  style: TextStyle(fontSize: 11.5),
+                subtitle: Text(
+                  tr(
+                    'تقرير رسمي ملون يشمل الدائرة وترتيب المجالات وجدول الأهداف',
+                    'Colored summary report with progress ring, rankings & goals table',
+                  ),
+                  style: const TextStyle(fontSize: 11.5),
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () async {
@@ -571,8 +788,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                     if (context.mounted) {
                       showAppSnackBar(
                         context,
-                        message:
-                            'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
+                        message: tr(
+                          'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
+                          'Could not export PDF report right now — please try again',
+                        ),
                       );
                     }
                   }
@@ -582,9 +801,13 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ListTile(
                 leading: const Icon(Icons.auto_awesome_rounded,
                     color: Color(0xFFEAB308)),
-                title: const Text(
-                  'بطاقة "حصاد السنة" كصورة للذكرى',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'بطاقة "حصاد السنة" كصورة للذكرى',
+                    'Shareable "Year Wrapped" Summary Image',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _showYearWrappedCardDialog,
@@ -593,13 +816,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ListTile(
                 leading: const Icon(Icons.widgets_rounded,
                     color: Color(0xFF14B8A6)),
-                title: const Text(
-                  'إضافة ويدجت الدائرة للشاشة الرئيسية (4 مقاسات)',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'إضافة ويدجت الدائرة للشاشة الرئيسية (4 مقاسات)',
+                    'Add Home Screen Progress Widget (4 Sizes)',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  'اختر المقاس المناسب لشاشتك: 1×1، 2×1، 4×1، أو 4×2 الكامل',
-                  style: TextStyle(fontSize: 11.5),
+                subtitle: Text(
+                  tr(
+                    'اختر المقاس المناسب لشاشتك: 1×1، 2×1، 4×1، أو 4×2 الكامل',
+                    'Choose 1×1, 2×1, 4×1, or full 4×2 home screen widget',
+                  ),
+                  style: const TextStyle(fontSize: 11.5),
                 ),
                 trailing: const Icon(Icons.add_to_home_screen_rounded),
                 onTap: () => _showWidgetSizePickerSheet(context),
@@ -635,12 +865,17 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         size: 20,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'نمط التصميم والألوان (Stitch Themes)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: palette.text,
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'نمط التصميم والألوان (Stitch Themes)',
+                            'Design & Color Themes (Stitch)',
+                          ),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                            color: palette.text,
+                          ),
                         ),
                       ),
                     ],
@@ -747,13 +982,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text(
-                  'قفل التطبيق بالبصمة / FaceID',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'قفل التطبيق بالبصمة / FaceID',
+                    'App Biometric / FaceID Lock',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  'حماية خصوصية أهدافك الشخصية والمالية',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  tr(
+                    'حماية خصوصية أهدافك الشخصية والمالية',
+                    'Protect your personal and financial goals locally',
+                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 value: widget.db.biometricLockEnabled,
                 onChanged: (val) {
@@ -767,13 +1009,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text(
-                  'منع تصوير الشاشة (حماية إضافية)',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'منع تصوير الشاشة (حماية إضافية)',
+                    'Block Screenshots (Extra Privacy)',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  'مغلق افتراضياً لتتمكن من تصوير شاشتك ومشاركة إنجازك بحرية',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  tr(
+                    'مغلق افتراضياً لتتمكن من تصوير شاشتك ومشاركة إنجازك بحرية',
+                    'Off by default so you can freely take screenshots when unlocked',
+                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 value: widget.db.preventScreenshots,
                 onChanged: (val) {
@@ -783,13 +1032,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text(
-                  'وضع سقف 100% للهدف الواحد',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr(
+                    'وضع سقف 100% للهدف الواحد',
+                    'Cap Individual Goal at 100%',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  'حتى لا يغطي الفائض (+100%) في مجال على نقص مجال آخر',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  tr(
+                    'حتى لا يغطي الفائض (+100%) في مجال على نقص مجال آخر',
+                    'Prevents overachievement (>100%) in one goal from masking lag in others',
+                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 value: widget.db.capAt100,
                 onChanged: (val) {
@@ -799,9 +1055,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text(
-                  'المظهر الداكن (Dark Mode)',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                title: Text(
+                  tr('المظهر الداكن (Dark Mode)', 'Dark Mode'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
                 value: widget.db.darkMode,
                 onChanged: (val) {
@@ -812,9 +1069,13 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.help_outline_rounded),
-                title: const Text(
-                  'إعادة عرض معالج البداية (خطوة بخطوة)',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                title: Text(
+                  tr(
+                    'إعادة عرض معالج البداية (خطوة بخطوة)',
+                    'Reopen Step-by-Step Setup Guide',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13),
                 ),
                 onTap: widget.onReopenOnboardingGuide,
               ),
@@ -839,13 +1100,13 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'تواصل مع المطور',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                  Text(
+                    tr('تواصل مع المطور', 'Contact Developer'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.6.1',
+                    tr('الإصدار 1.6.2', 'Version 1.6.2'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -865,8 +1126,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                     if (context.mounted) {
                       showAppSnackBar(
                         context,
-                        message:
-                            'تم نسخ إيميل المطور: alkandri13@gmail.com 📧',
+                        message: tr(
+                          'تم نسخ إيميل المطور: alkandri13@gmail.com 📧',
+                          'Developer email copied: alkandri13@gmail.com 📧',
+                        ),
                       );
                     }
                   }
@@ -889,13 +1152,14 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         size: 20,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Directionality(
                           textDirection: TextDirection.ltr,
                           child: Text(
                             'alkandri13@gmail.com',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
+                            textAlign:
+                                AppLang.isEn ? TextAlign.left : TextAlign.right,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13.5,
                             ),
@@ -903,7 +1167,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'نسخ الإيميل',
+                        tooltip: tr('نسخ الإيميل', 'Copy Email'),
                         visualDensity: VisualDensity.compact,
                         onPressed: () async {
                           await Clipboard.setData(
@@ -912,8 +1176,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                           if (context.mounted) {
                             showAppSnackBar(
                               context,
-                              message:
-                                  'تم نسخ الإيميل: alkandri13@gmail.com 📋',
+                              message: tr(
+                                'تم نسخ الإيميل: alkandri13@gmail.com 📋',
+                                'Email copied: alkandri13@gmail.com 📋',
+                              ),
                             );
                           }
                         },
@@ -939,26 +1205,38 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
     })>[
       (
         size: '1x1',
-        title: 'دائرة مصغّرة (1×1)',
-        subtitle: 'بحجم أيقونة واحدة — تعرض الدائرة ونسبتك السنوية فقط بدون زحمة',
+        title: tr('دائرة مصغّرة (1×1)', 'Mini Ring (1×1)'),
+        subtitle: tr(
+          'بحجم أيقونة واحدة — تعرض الدائرة ونسبتك السنوية فقط بدون زحمة',
+          'Single-icon size displaying your annual progress ring cleanly',
+        ),
         icon: Icons.donut_large_rounded,
       ),
       (
         size: '2x1',
-        title: 'ويدجت مدمج (2×1)',
-        subtitle: 'الدائرة الملونة مع النسبة السنوية وعدد الأهداف المكتملة',
+        title: tr('ويدجت مدمج (2×1)', 'Compact Widget (2×1)'),
+        subtitle: tr(
+          'الدائرة الملونة مع النسبة السنوية وعدد الأهداف المكتملة',
+          'Colored progress ring with annual % and completed goals count',
+        ),
         icon: Icons.crop_16_9_rounded,
       ),
       (
         size: '4x1',
-        title: 'شريط أفقي نحيف (4×1)',
-        subtitle: 'شريط واحد بعرض الشاشة يعرض الدائرة وأقرب هدف للختم',
+        title: tr('شريط أفقي نحيف (4×1)', 'Slim Horizontal Strip (4×1)'),
+        subtitle: tr(
+          'شريط واحد بعرض الشاشة يعرض الدائرة وأقرب هدف للختم',
+          'Full-width slim bar showing your progress ring and closest goal',
+        ),
         icon: Icons.view_stream_rounded,
       ),
       (
         size: '4x2',
-        title: 'البطاقة الكاملة (4×2)',
-        subtitle: 'الدائرة الكبيرة مع ملخص الأهداف وأقرب هدف للختم',
+        title: tr('البطاقة الكاملة (4×2)', 'Full Dashboard Card (4×2)'),
+        subtitle: tr(
+          'الدائرة الكبيرة مع ملخص الأهداف وأقرب هدف للختم',
+          'Large progress ring with goals summary and closest goal milestone',
+        ),
         icon: Icons.dashboard_customize_rounded,
       ),
     ];
@@ -978,13 +1256,20 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'اختر مقاس الويدجت للشاشة الرئيسية',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                Text(
+                  tr(
+                    'اختر مقاس الويدجت للشاشة الرئيسية',
+                    'Choose Home Screen Widget Size',
+                  ),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'تقدر تضيف مقاس واحد أو أكثر على شاشة جوالك وكلهم يتحدثون تلقائياً:',
+                  tr(
+                    'تقدر تضيف مقاس واحد أو أكثر على شاشة جوالك وكلهم يتحدثون تلقائياً:',
+                    'Add one or more widgets to your home screen — all update automatically:',
+                  ),
                   style: TextStyle(
                     fontSize: 12,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -1007,19 +1292,28 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                           showDialog(
                             context: parentContext,
                             builder: (dCtx) => AlertDialog(
-                              title:
-                                  const Text('طريقة إضافة الويدجت للشاشة الرئيسية'),
+                              title: Text(
+                                tr(
+                                  'طريقة إضافة الويدجت للشاشة الرئيسية',
+                                  'How to Add Home Screen Widget',
+                                ),
+                              ),
                               content: Text(
-                                '1. اضغط ضغطة مطولة على مساحة فارغة في شاشة جوالك الرئيسية.\n'
-                                '2. اختر (الأدوات / Widgets).\n'
-                                '3. ابحث عن تطبيق (أهدافي) وستجد المقاسات الأربعة (1×1، 2×1، 4×1، 4×2) — اسحب "${opt.title}" إلى شاشتك.',
+                                tr(
+                                  '1. اضغط ضغطة مطولة على مساحة فارغة في شاشة جوالك الرئيسية.\n'
+                                  '2. اختر (الأدوات / Widgets).\n'
+                                  '3. ابحث عن تطبيق (أهدافي) وستجد المقاسات الأربعة (1×1، 2×1، 4×1، 4×2) — اسحب "${opt.title}" إلى شاشتك.',
+                                  '1. Long-press an empty space on your phone home screen.\n'
+                                  '2. Tap "Widgets".\n'
+                                  '3. Find "Ahdafi / أهدافي" and drag "${opt.title}" onto your home screen.',
+                                ),
                                 style:
                                     const TextStyle(height: 1.6, fontSize: 13.5),
                               ),
                               actions: [
                                 FilledButton(
                                   onPressed: () => Navigator.pop(dCtx),
-                                  child: const Text('تمام'),
+                                  child: Text(tr('تمام', 'Got It')),
                                 ),
                               ],
                             ),

@@ -15,6 +15,7 @@ import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
 import 'utils/app_snackbar.dart';
+import 'utils/app_strings.dart';
 import 'utils/pin_security.dart';
 import 'utils/stitch_theme.dart';
 import 'widgets/confetti_overlay.dart';
@@ -23,11 +24,14 @@ import 'widgets/pie_chart_widget.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kReleaseMode) {
-    ErrorWidget.builder = (_) => const Center(
+    ErrorWidget.builder = (_) => Center(
           child: Padding(
-            padding: EdgeInsets.all(20),
+            padding: const EdgeInsets.all(20),
             child: Text(
-              'حدث خطأ غير متوقع في العرض — يرجى إعادة فتح الشاشة',
+              tr(
+                'حدث خطأ غير متوقع في العرض — يرجى إعادة فتح الشاشة',
+                'An unexpected display error occurred — please reopen the screen',
+              ),
               textAlign: TextAlign.center,
             ),
           ),
@@ -80,6 +84,20 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     await HomeWidgetService.setSecureScreen(blockScreenshots);
   }
 
+  void _setLanguage(String newCode) {
+    final normalized = newCode == 'en' ? 'en' : 'ar';
+    AppLang.setCode(normalized);
+    final db = _db;
+    if (db != null) {
+      setState(() {
+        db.languageCode = normalized;
+      });
+      _persistAndSync(syncNotifications: true);
+    } else {
+      setState(() {});
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final db = _db;
@@ -105,6 +123,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       onGoalIncrement: _handleQuickIncrementFromNotification,
     );
     final loaded = await _storageService.loadDatabase();
+    AppLang.setCode(loaded.languageCode);
     setState(() {
       _db = loaded;
       _isLocked = loaded.biometricLockEnabled;
@@ -133,6 +152,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
   Future<void> _persistAndSync({bool syncNotifications = false}) async {
     final db = _db;
     if (db == null) return;
+    AppLang.setCode(db.languageCode);
     await _storageService.saveDatabase(db);
     await _syncScreenSecurity();
     await HomeWidgetService.updateWidget();
@@ -193,7 +213,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     if (updatedCount != null && updatedCount > 0) {
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'كفو! أنجزت الجرد السريع وحدّثت $updatedCount أهداف ⚡',
+        message: tr(
+          'كفو! أنجزت الجرد السريع وحدّثت $updatedCount أهداف ⚡',
+          'Awesome! Quick review done — updated $updatedCount goals ⚡',
+        ),
       );
     }
   }
@@ -212,16 +235,28 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
         cat.goals.isNotEmpty) {
       setState(() {
         _celebrationEvent = CelebrationEvent(
-          title: 'ما شاء الله! ختمت مجال ${cat.name} بالكامل 100%',
-          subtitle: 'أكملت جميع أهداف هذا المجال بنجاح باهر',
+          title: tr(
+            'ما شاء الله! ختمت مجال ${cat.displayName} بالكامل 100%',
+            'Amazing! Completed ${cat.displayName} 100%',
+          ),
+          subtitle: tr(
+            'أكملت جميع أهداف هذا المجال بنجاح باهر',
+            'You achieved every goal in this category!',
+          ),
           isCategoryMilestone: true,
         );
       });
     } else if (prevGoalPct < 100.0 && nowGoalPct >= 100.0) {
       setState(() {
         _celebrationEvent = CelebrationEvent(
-          title: 'كفو! حققت الهدف بنجاح 100%',
-          subtitle: 'أتممت: ${goal.title}',
+          title: tr(
+            'كفو! حققت الهدف بنجاح 100%',
+            'Well done! Goal 100% achieved',
+          ),
+          subtitle: tr(
+            'أتممت: ${goal.title}',
+            'Completed: ${goal.title}',
+          ),
           isCategoryMilestone: false,
         );
       });
@@ -242,6 +277,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       final restored = await _storageService.pickAndRestoreBackupFile();
       if (restored == null) return;
       _preserveDeviceLockOnRestore(restored);
+      AppLang.setCode(restored.languageCode);
       await _storageService.saveDatabase(restored);
       setState(() {
         _db = restored;
@@ -252,7 +288,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       await _persistAndSync(syncNotifications: true);
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'تمت استعادة جميع أهدافك وسنواتك بنجاح ✅',
+        message: tr(
+          'تمت استعادة جميع أهدافك وسنواتك بنجاح ✅',
+          'All your goals and years have been restored ✅',
+        ),
       );
     } on FormatException catch (fe) {
       showAppSnackBarWithMessenger(
@@ -262,7 +301,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     } catch (_) {
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'تعذرت استعادة الملف، تأكد من اختيار نسخة احتياطية صالحة',
+        message: tr(
+          'تعذرت استعادة الملف، تأكد من اختيار نسخة احتياطية صالحة',
+          'Could not restore file — please choose a valid backup file',
+        ),
       );
     }
   }
@@ -271,6 +313,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     try {
       final restored = _storageService.parseAndValidateBackupJson(jsonText);
       _preserveDeviceLockOnRestore(restored);
+      AppLang.setCode(restored.languageCode);
       await _storageService.saveDatabase(restored);
       setState(() {
         _db = restored;
@@ -281,7 +324,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       await _persistAndSync(syncNotifications: true);
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'تمت استعادة أهدافك من الكود بنجاح ✅',
+        message: tr(
+          'تمت استعادة أهدافك من الكود بنجاح ✅',
+          'Your goals were restored from the backup code ✅',
+        ),
       );
     } on FormatException catch (fe) {
       showAppSnackBarWithMessenger(
@@ -291,7 +337,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     } catch (_) {
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'كود النسخة الاحتياطية غير صالح',
+        message: tr(
+          'كود النسخة الاحتياطية غير صالح',
+          'Invalid backup JSON code',
+        ),
       );
     }
   }
@@ -303,15 +352,18 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
   @override
   Widget build(BuildContext context) {
     final db = _db;
+    if (db != null) {
+      AppLang.setCode(db.languageCode);
+    }
     final isDark = db?.darkMode ?? false;
     final preset = db?.themePreset ?? StitchThemeCatalog.emerald;
 
     return MaterialApp(
-      title: 'أهدافي السنوية',
+      title: tr('أهدافي السنوية', 'Ahdafi Annual Goals'),
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
+      locale: AppLang.locale,
+      supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: _buildTheme(preset: preset, isDark: false),
       darkTheme: _buildTheme(preset: preset, isDark: true),
@@ -339,6 +391,8 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           if (!db.onboardingCompleted || _forceShowOnboarding) {
             return OnboardingWizardScreen(
               initialYear: db.activeYear,
+              languageCode: db.languageCode,
+              onLanguageChanged: _setLanguage,
               onRestoreFromFile: _restoreFromFile,
               onRestoreFromText: _restoreFromText,
               onCompleteOnboarding: ({
@@ -380,26 +434,26 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
 
   Widget _buildStitchFloatingNav(BuildContext context) {
     final palette = StitchPalette.of(context);
-    const items = <({IconData icon, IconData activeIcon, String label})>[
+    final items = <({IconData icon, IconData activeIcon, String label})>[
       (
         icon: Icons.pie_chart_outline_rounded,
         activeIcon: Icons.pie_chart_rounded,
-        label: 'الرئيسية',
+        label: tr('الرئيسية', 'Home'),
       ),
       (
         icon: Icons.bar_chart_rounded,
         activeIcon: Icons.insert_chart_rounded,
-        label: 'الإحصائيات',
+        label: tr('الإحصائيات', 'Analytics'),
       ),
       (
         icon: Icons.notifications_none_rounded,
         activeIcon: Icons.notifications_rounded,
-        label: 'الإشعارات',
+        label: tr('الإشعارات', 'Reminders'),
       ),
       (
         icon: Icons.settings_outlined,
         activeIcon: Icons.settings_rounded,
-        label: 'الإعدادات',
+        label: tr('الإعدادات', 'Settings'),
       ),
     ];
 
@@ -536,8 +590,37 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
   ) {
     final palette = StitchPalette.of(context);
 
+    Widget buildLangToggleBtn({required bool compact}) {
+      final label = compact
+          ? (AppLang.isEn ? 'عربي' : 'EN')
+          : (AppLang.isEn ? 'العربية' : 'English');
+      return InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: () => _setLanguage(AppLang.isEn ? 'ar' : 'en'),
+        child: Container(
+          height: 31,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: palette.border),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: compact ? 11.2 : 11.5,
+              fontWeight: FontWeight.w900,
+              color: palette.primary,
+            ),
+          ),
+        ),
+      );
+    }
+
     if (_activeTabIndex == 0 && selectedCat != null) {
       return Row(
+        key: const ValueKey('topbar_cat_detail'),
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
@@ -565,7 +648,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           size: 17, color: palette.text),
                       const SizedBox(width: 6),
                       Text(
-                        'رجوع للرئيسية',
+                        tr('رجوع للرئيسية', 'Back to Home'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
@@ -583,19 +666,32 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () => _openCategoryEditorDialog(context, plan,
-                    existing: selectedCat),
-                icon:
-                    Icon(Icons.edit_outlined, size: 16, color: palette.primary),
-                label: Text(
-                  'تعديل / مسح المجال',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: palette.primary,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _openCategoryEditorDialog(
+                      context,
+                      plan,
+                      existing: selectedCat,
+                    ),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: palette.primary,
+                    ),
+                    label: Text(
+                      tr('تعديل / مسح المجال', 'Edit / Delete Category'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: palette.primary,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 4),
+                  buildLangToggleBtn(compact: true),
+                ],
               ),
             ),
           ),
@@ -605,153 +701,178 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
 
     if (_activeTabIndex == 0) {
       return Row(
+        key: const ValueKey('topbar_home'),
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: palette.primary,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(
-              Icons.track_changes_rounded,
-              color: Colors.white,
-              size: 19,
+          Flexible(
+            flex: 6,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: palette.primary,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(
+                      Icons.track_changes_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    tr('أهدافي السنوية', 'Annual Goals'),
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w900,
+                      color: palette.text,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: palette.primarySoft,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: db.activeYear,
+                        isDense: true,
+                        iconSize: 16,
+                        iconEnabledColor: palette.primary,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: palette.primary,
+                          fontSize: 12.5,
+                        ),
+                        items: db.years
+                            .map(
+                              (y) => DropdownMenuItem(
+                                value: y.year,
+                                child: Text(y.year),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (yr) {
+                          if (yr == null) return;
+                          setState(() {
+                            db.activeYear = yr;
+                            _selectedCategoryId = null;
+                            _highlightedCategoryId = null;
+                          });
+                          _persistAndSync();
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
           Flexible(
+            flex: 5,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                'أهدافي السنوية',
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w900,
-                  color: palette.text,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-            decoration: BoxDecoration(
-              color: palette.primarySoft,
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: db.activeYear,
-                isDense: true,
-                iconSize: 16,
-                iconEnabledColor: palette.primary,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: palette.primary,
-                  fontSize: 12.5,
-                ),
-                items: db.years
-                    .map(
-                      (y) => DropdownMenuItem(
-                        value: y.year,
-                        child: Text(y.year),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (yr) {
-                  if (yr == null) return;
-                  setState(() {
-                    db.activeYear = yr;
-                    _selectedCategoryId = null;
-                    _highlightedCategoryId = null;
-                  });
-                  _persistAndSync();
-                },
-              ),
-            ),
-          ),
-          const Spacer(),
-          if (plan.activeGoalsCount > 0) ...[
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _openQuickReview(context, db, plan),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: palette.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.bolt_rounded, size: 15, color: palette.primary),
-                    const SizedBox(width: 2),
-                    Text(
-                      'مراجعة',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w900,
-                        color: palette.primary,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (plan.activeGoalsCount > 0) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _openQuickReview(context, db, plan),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: palette.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.bolt_rounded,
+                                size: 15, color: palette.primary),
+                            const SizedBox(width: 2),
+                            Text(
+                              tr('مراجعة', 'Review'),
+                              style: TextStyle(
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w900,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 4),
                   ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-          ],
-          if (plan.categories.length > 1) ...[
-            InkWell(
-              borderRadius: BorderRadius.circular(11),
-              onTap: () => setState(
-                  () => _reorderCategoriesMode = !_reorderCategoriesMode),
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: _reorderCategoriesMode
-                      ? palette.primarySoft
-                      : palette.surface,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: _reorderCategoriesMode
-                        ? palette.primary
-                        : palette.border,
+                  if (plan.categories.length > 1) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => setState(() =>
+                          _reorderCategoriesMode = !_reorderCategoriesMode),
+                      child: Container(
+                        width: 31,
+                        height: 31,
+                        decoration: BoxDecoration(
+                          color: _reorderCategoriesMode
+                              ? palette.primarySoft
+                              : palette.surface,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: _reorderCategoriesMode
+                                ? palette.primary
+                                : palette.border,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.swap_vert_rounded,
+                          size: 16.5,
+                          color: _reorderCategoriesMode
+                              ? palette.primary
+                              : palette.muted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  buildLangToggleBtn(compact: true),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: () {
+                      setState(() => db.darkMode = !db.darkMode);
+                      _persistAndSync();
+                    },
+                    child: Container(
+                      width: 31,
+                      height: 31,
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Icon(
+                        db.darkMode
+                            ? Icons.wb_sunny_rounded
+                            : Icons.dark_mode_outlined,
+                        size: 15.5,
+                        color: db.darkMode ? Colors.amber : palette.muted,
+                      ),
+                    ),
                   ),
-                ),
-                child: Icon(
-                  Icons.swap_vert_rounded,
-                  size: 17,
-                  color:
-                      _reorderCategoriesMode ? palette.primary : palette.muted,
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-          ],
-          InkWell(
-            borderRadius: BorderRadius.circular(11),
-            onTap: () {
-              setState(() => db.darkMode = !db.darkMode);
-              _persistAndSync();
-            },
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: palette.border),
-              ),
-              child: Icon(
-                db.darkMode
-                    ? Icons.wb_sunny_rounded
-                    : Icons.dark_mode_outlined,
-                size: 16,
-                color: db.darkMode ? Colors.amber : palette.muted,
+                ],
               ),
             ),
           ),
@@ -760,14 +881,30 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     }
 
     return Padding(
+      key: const ValueKey('topbar_secondary'),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Text(
-        _activeTabIndex == 2 ? 'إشعارات المتابعة' : 'الإعدادات والنسخ الاحتياطي',
-        style: TextStyle(
-          fontSize: 19,
-          fontWeight: FontWeight.w900,
-          color: palette.text,
-        ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                _activeTabIndex == 2
+                    ? tr('إشعارات المتابعة', 'Goal Reminders')
+                    : tr('الإعدادات والنسخ الاحتياطي', 'Settings & Backup'),
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: palette.text,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          buildLangToggleBtn(compact: false),
+        ],
       ),
     );
   }
@@ -814,8 +951,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
         db: db,
         storageService: _storageService,
         onSettingsChanged: () {
+          AppLang.setCode(db.languageCode);
           setState(() {});
-          _persistAndSync();
+          _persistAndSync(syncNotifications: true);
         },
         onRestoreFromFile: _restoreFromFile,
         onRestoreFromText: _restoreFromText,
@@ -841,7 +979,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           await _persistAndSync();
           showAppSnackBarWithMessenger(
             _messengerKey.currentState,
-            message: 'تم الانتقال إلى سنة $newYear 📅',
+            message: tr(
+              'تم الانتقال إلى سنة $newYear 📅',
+              'Switched to year $newYear 📅',
+            ),
           );
         },
         onReopenOnboardingGuide: () =>
@@ -907,7 +1048,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     return LayoutBuilder(
       builder: (ctx, tileConstraints) {
         final h = tileConstraints.maxHeight;
-        // When height >= 56px (normal 2-column Bento row), dedicate an entire full-width row to cat.name!
+        // When height >= 56px (normal 2-column Bento row), dedicate an entire full-width row to cat.displayName!
         final multiRow = h >= 56;
         final iconBox = multiRow ? 24.0 : 22.0;
 
@@ -969,7 +1110,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           fit: BoxFit.scaleDown,
                           alignment: AlignmentDirectional.centerStart,
                           child: Text(
-                            cat.name,
+                            cat.displayName,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
@@ -1014,7 +1155,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                               fit: BoxFit.scaleDown,
                               alignment: AlignmentDirectional.centerStart,
                               child: Text(
-                                cat.name,
+                                cat.displayName,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12.2,
@@ -1127,7 +1268,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'ملخص السنة بدون زحمة',
+                  tr('ملخص السنة بدون زحمة', 'Annual Overview'),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -1140,8 +1281,14 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     activeGoals == 0
-                        ? 'ابدأ بإضافة أهدافك لـ ${plan.year}'
-                        : '$activeGoals هدف نشط • $completedGoals مكتمل 🎉',
+                        ? tr(
+                            'ابدأ بإضافة أهدافك لـ ${plan.year}',
+                            'Start adding goals for ${plan.year}',
+                          )
+                        : tr(
+                            '$activeGoals هدف نشط • $completedGoals مكتمل 🎉',
+                            '$activeGoals active • $completedGoals done 🎉',
+                          ),
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w900,
@@ -1171,7 +1318,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'فتح ${highlightedCat.name} ←',
+                          tr(
+                            'فتح ${highlightedCat.displayName} ←',
+                            'Open ${highlightedCat.displayName} →',
+                          ),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -1198,7 +1348,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                         children: [
                           Expanded(
                             child: Text(
-                              '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                              tr(
+                                '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                                '🔥 Almost done: ${closest.goal.title} (${closest.pct.round()}%)',
+                              ),
                               maxLines: 2,
                               style: TextStyle(
                                 fontSize: 11.2,
@@ -1227,7 +1380,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      'الأعلى إنجازاً: ${topCat.name} (${_formatSmartCategoryPct(topCatPct)})',
+                      tr(
+                        'الأعلى إنجازاً: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
+                        'Top category: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
+                      ),
                       maxLines: 2,
                       style: TextStyle(
                         fontSize: 11.2,
@@ -1238,7 +1394,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   )
                 else
                   Text(
-                    'اضغط الدائرة للتمييز أو بطاقة المجال للتفاصيل',
+                    tr(
+                      'اضغط الدائرة للتمييز أو بطاقة المجال للتفاصيل',
+                      'Tap the ring to highlight or a category card for details',
+                    ),
                     maxLines: 2,
                     style: TextStyle(
                       fontSize: 11.5,
@@ -1277,19 +1436,24 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'اسحب المجالات لترتيبها كما تفضل',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: palette.text,
+                Flexible(
+                  child: Text(
+                    tr(
+                      'اسحب المجالات لترتيبها كما تفضل',
+                      'Drag categories to reorder them as you prefer',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: palette.text,
+                    ),
                   ),
                 ),
                 TextButton(
                   onPressed: () =>
                       setState(() => _reorderCategoriesMode = false),
                   child: Text(
-                    'تم',
+                    tr('تم', 'Done'),
                     style: TextStyle(
                       fontWeight: FontWeight.w900,
                       color: palette.primary,
@@ -1317,7 +1481,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   child: ListTile(
                     leading: Icon(cat.iconData, color: cat.color),
                     title: Text(
-                      cat.name,
+                      cat.displayName,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     trailing: const Icon(Icons.drag_handle_rounded),
@@ -1345,7 +1509,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      'مجالات الحياة ($count)',
+                      tr('مجالات الحياة ($count)', 'Life Categories ($count)'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w900,
@@ -1366,7 +1530,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
                         child: Text(
-                          '+ مجال جديد',
+                          tr('+ مجال جديد', '+ New Category'),
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w900,
@@ -1481,7 +1645,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'ابدأ سنتك ${plan.year} بتنظيم هادئ',
+                      tr(
+                        'ابدأ سنتك ${plan.year} بتنظيم هادئ',
+                        'Start your ${plan.year} plan with clarity',
+                      ),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
@@ -1490,7 +1657,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'أضف مجالات حياتك لتظهر حلقة الإنجاز السنوية وبطاقات المتابعة في شاشة واحدة.',
+                      tr(
+                        'أضف مجالات حياتك لتظهر حلقة الإنجاز السنوية وبطاقات المتابعة في شاشة واحدة.',
+                        'Add your life categories to view your annual progress ring and cards on one screen.',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12.5,
@@ -1509,9 +1679,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                       ),
                       onPressed: () => _openCategoryEditorDialog(context, plan),
                       icon: const Icon(Icons.add_rounded),
-                      label: const Text(
-                        'إضافة مجال جديد',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      label: Text(
+                        tr('إضافة مجال جديد', 'Add New Category'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
@@ -1561,7 +1731,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     YearPlan plan, {
     GoalCategory? existing,
   }) {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final nameCtrl = TextEditingController(text: existing?.displayName ?? '');
     String selectedIconKey = existing?.iconKey ??
         CategoryIconCatalog
             .presets[plan.categories.length % CategoryIconCatalog.presets.length]
@@ -1591,7 +1761,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                existing == null ? 'إضافة مجال جديد' : 'تعديل أو مسح المجال',
+                existing == null
+                    ? tr('إضافة مجال جديد', 'Add New Category')
+                    : tr('تعديل أو مسح المجال', 'Edit or Delete Category'),
                 style:
                     const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
               ),
@@ -1599,17 +1771,18 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               TextField(
                 controller: nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'اسم المجال',
-                  hintText: 'مثال: الصحي أو المالي',
+                  labelText: tr('اسم المجال', 'Category Name'),
+                  hintText: tr('مثال: الصحي أو المالي', 'e.g., Health or Finance'),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'اختر الأيقونة واللون:',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              Text(
+                tr('اختر الأيقونة واللون:', 'Choose Icon & Color:'),
+                style:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -1674,9 +1847,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                         _persistAndSync();
                         Navigator.pop(ctx);
                       },
-                      child: const Text(
-                        'حفظ المجال',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      child: Text(
+                        tr('حفظ المجال', 'Save Category'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                   ),
@@ -1695,20 +1868,25 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                         final confirm = await showDialog<bool>(
                           context: ctx,
                           builder: (dCtx) => AlertDialog(
-                            title: const Text('تأكيد مسح المجال'),
+                            title: Text(
+                              tr('تأكيد مسح المجال', 'Confirm Delete Category'),
+                            ),
                             content: Text(
-                              'هل أنت متأكد من مسح مجال "${existing.name}" بجميع أهدافه؟',
+                              tr(
+                                'هل أنت متأكد من مسح مجال "${existing.displayName}" بجميع أهدافه؟',
+                                'Are you sure you want to delete "${existing.displayName}" and all its goals?',
+                              ),
                             ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(dCtx, false),
-                                child: const Text('إلغاء'),
+                                child: Text(tr('إلغاء', 'Cancel')),
                               ),
                               FilledButton(
                                 style: FilledButton.styleFrom(
                                     backgroundColor: Colors.redAccent),
                                 onPressed: () => Navigator.pop(dCtx, true),
-                                child: const Text('مسح'),
+                                child: Text(tr('مسح', 'Delete')),
                               ),
                             ],
                           ),
@@ -1727,9 +1905,12 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
 
                         showAppSnackBarWithMessenger(
                           _messengerKey.currentState,
-                          message: 'تم مسح مجال "${existing.name}"',
+                          message: tr(
+                            'تم مسح مجال "${existing.displayName}"',
+                            'Deleted category "${existing.displayName}"',
+                          ),
                           action: SnackBarAction(
-                            label: 'تراجع',
+                            label: tr('تراجع', 'Undo'),
                             onPressed: () {
                               setState(() {
                                 plan.categories.insert(
@@ -1742,7 +1923,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           ),
                         );
                       },
-                      child: const Text('مسح المجال'),
+                      child: Text(tr('مسح المجال', 'Delete')),
                     ),
                   ],
                 ],
@@ -1833,7 +2014,10 @@ class _AppLockScreenState extends State<AppLockScreen> {
     final rem = _remainingLockoutSeconds;
     if (rem > 0) {
       setState(() {
-        _error = 'تم قفل المحاولات مؤقتاً — انتظر $rem ثانية';
+        _error = tr(
+          'تم قفل المحاولات مؤقتاً — انتظر $rem ثانية',
+          'Too many attempts — wait $rem seconds',
+        );
       });
       return;
     }
@@ -1877,12 +2061,17 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _lockoutUntilMs = nextLockoutMs;
       final waitNow = _remainingLockoutSeconds;
       if (waitNow > 0) {
-        _error =
-            'محاولات خاطئة متكررة — تم قفل الإدخال لمدة $waitNow ثانية';
+        _error = tr(
+          'محاولات خاطئة متكررة — تم قفل الإدخال لمدة $waitNow ثانية',
+          'Repeated wrong PIN — locked for $waitNow seconds',
+        );
         _startCountdown();
       } else {
         final left = PinSecurityHelper.maxFailedAttempts - nextAttempts;
-        _error = 'الرمز غير صحيح (متبقي $left محاولات قبل القفل المؤقت)';
+        _error = tr(
+          'الرمز غير صحيح (متبقي $left محاولات قبل القفل المؤقت)',
+          'Incorrect PIN ($left attempts left before temporary lockout)',
+        );
       }
     });
   }
@@ -1908,15 +2097,25 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     color: Color(0xFF14B8A6),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'التطبيق محمي بقفل الخصوصية',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  Text(
+                    tr(
+                      'التطبيق محمي بقفل الخصوصية',
+                      'App Protected by Privacy Lock',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 20),
                   FilledButton.icon(
                     onPressed: widget.onRetryBiometric,
                     icon: const Icon(Icons.lock_open_rounded),
-                    label: const Text('فتح بالبصمة / FaceID'),
+                    label: Text(
+                      tr(
+                        'فتح بالبصمة / FaceID',
+                        'Unlock with Biometrics / FaceID',
+                      ),
+                    ),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF0D9488),
                       foregroundColor: Colors.white,
@@ -1936,8 +2135,14 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       onSubmitted: (_) => _verifyPin(),
                       decoration: InputDecoration(
                         labelText: isCoolingDown
-                            ? 'الإدخال مقفل مؤقتاً ($lockedOutSecs ث)'
-                            : 'أو أدخل رمز PIN الاحتياطي',
+                            ? tr(
+                                'الإدخال مقفل مؤقتاً ($lockedOutSecs ث)',
+                                'Temporarily locked ($lockedOutSecs s)',
+                              )
+                            : tr(
+                                'أو أدخل رمز PIN الاحتياطي',
+                                'Or enter backup PIN',
+                              ),
                         errorText: _error,
                         errorMaxLines: 2,
                         border: OutlineInputBorder(
@@ -1950,8 +2155,11 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       onPressed: isCoolingDown ? null : _verifyPin,
                       child: Text(
                         isCoolingDown
-                            ? 'انتظر $lockedOutSecs ثانية'
-                            : 'دخول بالرمز',
+                            ? tr(
+                                'انتظر $lockedOutSecs ثانية',
+                                'Wait $lockedOutSecs seconds',
+                              )
+                            : tr('دخول بالرمز', 'Unlock with PIN'),
                       ),
                     ),
                   ],

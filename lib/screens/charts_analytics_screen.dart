@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
@@ -48,7 +49,10 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       if (mounted) {
         showAppSnackBar(
           context,
-          message: 'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
+          message: tr(
+            'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
+            'Could not export PDF report right now — please try again',
+          ),
         );
       }
     } finally {
@@ -102,7 +106,6 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       }
     }
 
-    // Top 3 incomplete goals needing attention (behind pace first, then lowest %)
     final focusCandidates = activePairs
         .where((p) => p.goal.rawPercentage < 100.0)
         .toList()
@@ -121,27 +124,40 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'إحصائيات ورسوم ${plan.year}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                if (plan.pausedGoalsCount > 0)
-                  Text(
-                    '⏸️ ${plan.pausedGoalsCount} أهداف مؤجلة مؤقتاً خارج الحسبة',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Colors.amber,
-                      fontWeight: FontWeight.w700,
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      tr(
+                        'إحصائيات ورسوم ${plan.year}',
+                        '${plan.year} Charts & Analytics',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
-              ],
+                  if (plan.pausedGoalsCount > 0)
+                    Text(
+                      tr(
+                        '⏸️ ${plan.pausedGoalsCount} أهداف مؤجلة مؤقتاً خارج الحسبة',
+                        '⏸️ ${plan.pausedGoalsCount} paused goals excluded',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.amber,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             FilledButton.tonalIcon(
               onPressed: _exportingPdf ? null : _exportPdf,
               icon: _exportingPdf
@@ -151,9 +167,10 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.picture_as_pdf_rounded, size: 17),
-              label: const Text(
-                'تقرير PDF',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              label: Text(
+                tr('تقرير PDF', 'PDF Report'),
+                style:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
               ),
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -172,7 +189,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             Expanded(
               child: _StatusKpiCard(
                 count: completedCount,
-                label: 'مكتمل ✅',
+                label: tr('مكتمل ✅', 'Completed ✅'),
                 accentColor: const Color(0xFF10B981),
               ),
             ),
@@ -180,7 +197,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             Expanded(
               child: _StatusKpiCard(
                 count: onTrackCount,
-                label: 'على المسار 🟢',
+                label: tr('على المسار 🟢', 'On Track 🟢'),
                 accentColor: const Color(0xFF14B8A6),
               ),
             ),
@@ -188,7 +205,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             Expanded(
               child: _StatusKpiCard(
                 count: needsFocusCount,
-                label: 'يحتاج تركيز ⚠️',
+                label: tr('يحتاج تركيز ⚠️', 'Needs Focus ⚠️'),
                 accentColor: const Color(0xFFF59E0B),
               ),
             ),
@@ -207,17 +224,17 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
           child: Row(
             children: [
               _ChartTabButton(
-                label: '📊 ترتيب المجالات',
+                label: tr('📊 ترتيب المجالات', '📊 Categories'),
                 active: _activeChartMode == 0,
                 onTap: () => setState(() => _activeChartMode = 0),
               ),
               _ChartTabButton(
-                label: '📈 منحنى التقدم',
+                label: tr('📈 منحنى التقدم', '📈 Trends'),
                 active: _activeChartMode == 1,
                 onTap: () => setState(() => _activeChartMode = 1),
               ),
               _ChartTabButton(
-                label: '📅 مقارنة السنوات',
+                label: tr('📅 مقارنة السنوات', '📅 Years'),
                 active: _activeChartMode == 2,
                 onTap: () => setState(() => _activeChartMode = 2),
               ),
@@ -258,13 +275,21 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                       size: 19,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      needsFocusCount > 0
-                          ? 'يحتاج تركيز هالشهر ⚠️'
-                          : 'أقرب أهداف لبداية دفعة جديدة 🎯',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
+                    Expanded(
+                      child: Text(
+                        needsFocusCount > 0
+                            ? tr(
+                                'يحتاج تركيز هالشهر ⚠️',
+                                'Needs Focus This Month ⚠️',
+                              )
+                            : tr(
+                                'أقرب أهداف لبداية دفعة جديدة 🎯',
+                                'Next Goals to Push Forward 🎯',
+                              ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ],
@@ -319,7 +344,8 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    pace ?? '${c.name} • ${g.progressFractionText}',
+                                    pace ??
+                                        '${c.displayName} • ${g.progressFractionText}',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color:
@@ -378,7 +404,13 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
     bool capAt100,
   ) {
     if (plan.categories.isEmpty) {
-      return _emptyChartBox(theme, 'أضف مجالاتك وأهدافك لتظهر مقارنة المجالات هنا');
+      return _emptyChartBox(
+        theme,
+        tr(
+          'أضف مجالاتك وأهدافك لتظهر مقارنة المجالات هنا',
+          'Add your categories and goals to see category rankings here',
+        ),
+      );
     }
 
     final ranked = [...plan.categories]..sort(
@@ -396,13 +428,19 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'ترتيب المجالات من الأعلى للأقل إنجازاً',
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          Text(
+            tr(
+              'ترتيب المجالات من الأعلى للأقل إنجازاً',
+              'Categories Ranked by Completion',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
           ),
           const SizedBox(height: 4),
           Text(
-            'اضغط على أي مجال للدخول لتفاصيل أهدافه مباشرة',
+            tr(
+              'اضغط على أي مجال للدخول لتفاصيل أهدافه مباشرة',
+              'Tap any category to jump directly to its goals',
+            ),
             style: TextStyle(
               fontSize: 11.5,
               color: theme.colorScheme.onSurfaceVariant,
@@ -427,7 +465,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            cat.name,
+                            cat.displayName,
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
@@ -482,7 +520,13 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
     bool capAt100,
   ) {
     if (activePairs.isEmpty) {
-      return _emptyChartBox(theme, 'أضف أهدافاً وحدّث أرقامها ليظهر منحنى التطور هنا');
+      return _emptyChartBox(
+        theme,
+        tr(
+          'أضف أهدافاً وحدّث أرقامها ليظهر منحنى التطور هنا',
+          'Add goals and update your progress to view trend curves here',
+        ),
+      );
     }
 
     final goalsWithHistory =
@@ -496,7 +540,6 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             ? goalsWithHistory.first
             : activePairs.first);
 
-    // Build monthly annual curve (12 months)
     final monthlyValues = _computeMonthlyAnnualCurve(plan, capAt100);
 
     return Container(
@@ -508,9 +551,12 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'منحنى تطور الإنجاز الشهري خلال السنة',
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          Text(
+            tr(
+              'منحنى تطور الإنجاز الشهري خلال السنة',
+              'Monthly Annual Progress Curve',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -525,9 +571,12 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             ),
           ),
           const Divider(height: 24),
-          const Text(
-            'مسار هدف محدد (مثل الوزن أو الادخار):',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+          Text(
+            tr(
+              'مسار هدف محدد (مثل الوزن أو الادخار):',
+              'Specific Goal Trajectory (e.g., Weight or Savings):',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
@@ -536,7 +585,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
               children: activePairs.take(12).map((pair) {
                 final isSelected = pair.goal.id == selectedPair.goal.id;
                 return Padding(
-                  padding: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsetsDirectional.only(end: 6),
                   child: ChoiceChip(
                     label: Text(
                       pair.goal.title,
@@ -581,7 +630,6 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
         ? 12
         : (planYr > now.year ? 1 : now.month.clamp(1, 12));
 
-    // Aggregate recorded updates per month where available, smoothly anchoring to currentAnnual
     final vals = List<double>.filled(activeMonth, 0.0);
     for (int m = 1; m <= activeMonth; m++) {
       final ratio = m / activeMonth;
@@ -606,15 +654,24 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'مقارنة الإنجاز السنوي عبر السنوات',
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          Text(
+            tr(
+              'مقارنة الإنجاز السنوي عبر السنوات',
+              'Year-over-Year Completion Comparison',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
           ),
           const SizedBox(height: 4),
           Text(
             sortedYears.length == 1
-                ? 'عند إضافة سنوات جديدة من الإعدادات ستظهر مقارنتها مع سنة ${sortedYears.first.year} هنا'
-                : 'مقارنة نسب الإنجاز بين سنواتك المسجلة',
+                ? tr(
+                    'عند إضافة سنوات جديدة من الإعدادات ستظهر مقارنتها مع سنة ${sortedYears.first.year} هنا',
+                    'When you add new years in Settings, they will be compared with ${sortedYears.first.year} here',
+                  )
+                : tr(
+                    'مقارنة نسب الإنجاز بين سنواتك المسجلة',
+                    'Comparing overall completion across your recorded years',
+                  ),
             style: TextStyle(
               fontSize: 11.5,
               color: theme.colorScheme.onSurfaceVariant,
@@ -817,6 +874,21 @@ class _MonthlyCurvePainter extends CustomPainter {
     'ديسمبر',
   ];
 
+  static const _monthsEn = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   @override
   void paint(Canvas canvas, Size size) {
     const double padL = 12;
@@ -830,13 +902,11 @@ class _MonthlyCurvePainter extends CustomPainter {
       ..color = gridColor
       ..strokeWidth = 1;
 
-    // Horizontal reference lines (0%, 50%, 100%)
     for (final ratio in [0.0, 0.5, 1.0]) {
       final y = padT + chartH * (1.0 - ratio);
       canvas.drawLine(Offset(padL, y), Offset(size.width - padR, y), gridPaint);
     }
 
-    // Ideal linear annual pace dashed line
     final idealPaint = Paint()
       ..color = gridColor.withValues(alpha: 0.45)
       ..strokeWidth = 1.2;
@@ -899,19 +969,19 @@ class _MonthlyCurvePainter extends CustomPainter {
       }
     }
 
-    // Month labels (يناير, يونيو, ديسمبر)
+    final monthList = AppLang.isEn ? _monthsEn : _monthsAr;
     for (final idx in [0, 5, 11]) {
       final x = padL + chartW * (idx / 11.0);
       final tp = TextPainter(
         text: TextSpan(
-          text: _monthsAr[idx],
+          text: monthList[idx],
           style: TextStyle(
             fontSize: 10.5,
             color: labelColor,
             fontWeight: FontWeight.w600,
           ),
         ),
-        textDirection: TextDirection.rtl,
+        textDirection: AppLang.textDirection,
       )..layout();
       final dx = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
       tp.paint(canvas, Offset(dx, size.height - tp.height));

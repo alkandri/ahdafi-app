@@ -3,11 +3,16 @@ import 'package:ahdafi_app/models/goal_models.dart';
 import 'package:ahdafi_app/services/pdf_report_service.dart';
 import 'package:ahdafi_app/services/storage_backup_service.dart';
 import 'package:ahdafi_app/utils/app_snackbar.dart';
+import 'package:ahdafi_app/utils/app_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    AppLang.setCode('ar');
+  });
+
   test('Decimal weight formatting, history log, and smart pace calculator', () {
     final weightGoal = GoalItem(
       id: 'w1',
@@ -350,6 +355,124 @@ void main() {
     await tester.tap(find.text('-0.1 كجم'));
     await tester.pumpAndSettle();
     expect(find.text('81.3 كجم'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Bilingual v1.6.2: User can switch live between Arabic (RTL) and English (LTR) in Onboarding, Home Top Bar, and Settings with full persistence',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. Verify Onboarding language switcher (Arabic <-> English)
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const AhdafiAnnualGoalsApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('أهلاً بك في أهدافي السنوية'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    expect(AppLang.isEn, isTrue);
+    expect(find.text('Step 1 of 4'), findsOneWidget);
+    expect(find.text('Welcome to Annual Goals'), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text('Welcome to Annual Goals'))),
+      TextDirection.ltr,
+    );
+
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Health & Fitness'), findsOneWidget);
+    expect(find.text('Finance & Investing'), findsOneWidget);
+
+    // 2. Verify Main Home 1-tap toggle (EN <-> عربي), category detail, persistence, & English PDF
+    final cats = CategoryIconCatalog.presets.take(4).map((p) {
+      return GoalCategory(
+        id: 'cat_${p.iconKey}',
+        name: p.label,
+        iconKey: p.iconKey,
+        colorValue: p.colorValue,
+        goals: p.iconKey == 'heart'
+            ? [
+                GoalItem(
+                  id: 'g_w_en',
+                  title: 'Target Weight',
+                  startValue: 86.0,
+                  current: 81.4,
+                  target: 75.0,
+                  isDecimal: true,
+                  unit: 'كجم',
+                  mode: GoalCalcMode.reverse,
+                ),
+              ]
+            : [],
+      );
+    }).toList();
+
+    AppLang.setCode('ar');
+    final db = AppDatabasePayload(
+      activeYear: '2026',
+      languageCode: 'ar',
+      onboardingCompleted: true,
+      years: [YearPlan(year: '2026', categories: cats)],
+    );
+    await StorageBackupService().saveDatabase(db);
+
+    await tester.pumpWidget(
+      const AhdafiAnnualGoalsApp(key: ValueKey('main_bilingual_test')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('مجالات الحياة (4)'), findsOneWidget);
+    expect(find.text('EN'), findsOneWidget);
+
+    // Tap EN button in top bar
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Life Categories (4)'), findsOneWidget);
+    expect(find.text('Health & Fitness'), findsOneWidget);
+    expect(find.text('Finance & Investing'), findsOneWidget);
+    expect(find.text('Analytics'), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text('Life Categories (4)'))),
+      TextDirection.ltr,
+    );
+
+    // Verify persisted languageCode in SharedPreferences
+    final reloaded = await StorageBackupService().loadDatabase();
+    expect(reloaded.languageCode, 'en');
+
+    // Verify English PDF renders valid PDF-1.4 bytes
+    final enPdf = await tester.runAsync(
+      () => PdfReportService.buildAnnualPdfBytes(
+        reloaded.currentYearPlan,
+        capAt100: true,
+      ),
+    );
+    expect(enPdf, isNotNull);
+    expect(String.fromCharCodes(enPdf!.sublist(0, 8)), '%PDF-1.4');
+
+    // Open Health & Fitness category and verify localized weight goal labels & kg unit
+    await tester.tap(find.text('Health & Fitness'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decimal Weight Goal (0.1 kg)'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.text('Target'), findsOneWidget);
+    expect(find.text('81.4 kg'), findsOneWidget);
+
+    // Switch back to Arabic via top bar 'عربي' pill
+    await tester.tap(find.text('عربي'));
+    await tester.pumpAndSettle();
+    expect(find.text('هدف وزن عشري (0.1 كجم)'), findsOneWidget);
+    expect(find.text('81.4 كجم'), findsOneWidget);
   });
 }
 

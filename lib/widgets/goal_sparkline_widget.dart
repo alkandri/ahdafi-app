@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 class GoalTrendSparkline extends StatelessWidget {
   final List<GoalHistoryEntry> history;
@@ -32,7 +33,8 @@ class GoalTrendSparkline extends StatelessWidget {
         : history;
     final firstVal = recent.first.value;
     final lastVal = recent.last.value;
-    final suffix = unit.trim().isEmpty ? '' : ' ${unit.trim()}';
+    final uLocalized = trUnit(unit);
+    final suffix = uLocalized.isEmpty ? '' : ' $uLocalized';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -46,9 +48,10 @@ class GoalTrendSparkline extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                '📈 منحنى تطور الهدف',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              Text(
+                tr('📈 منحنى تطور الهدف', '📈 Goal Progress Trend'),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
               ),
               Directionality(
                 textDirection: TextDirection.ltr,

@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.Calendar
@@ -93,12 +94,61 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
 
         private data class WidgetSummary(
             val year: String,
+            val isEn: Boolean,
             val annualPct: Double,
             val totalGoals: Int,
             val completedGoals: Int,
             val closestText: String,
             val slices: List<SliceInfo>
         )
+
+        private val arToEnCategories = mapOf(
+            "الصحي" to "Health & Fitness",
+            "الصحي والرياضي" to "Health & Fitness",
+            "الاجتماعي" to "Family & Social",
+            "العائلي والإجتماعي" to "Family & Social",
+            "العائلي والاجتماعي" to "Family & Social",
+            "المالي والإستثماري" to "Finance & Investing",
+            "المالي والاستثماري" to "Finance & Investing",
+            "المالي" to "Finance & Investing",
+            "الوظيفي" to "Career & Work",
+            "العلمي والعملي" to "Career & Learning",
+            "الترفيهي" to "Travel & Leisure",
+            "الترفيهي والسفر" to "Travel & Leisure",
+            "التطويري الشخصي" to "Personal Growth",
+            "الجانب الشرعي" to "Spiritual & Faith",
+            "الديني" to "Spiritual & Faith",
+            "أهداف عامة" to "General Goals",
+            "المنزل والعائلة" to "Home & Family",
+            "مشاريع خاصة" to "Side Projects",
+            "العطاء والمبادرات" to "Giving & Impact",
+            "مجال" to "Category"
+        )
+
+        private val enToArCategories = mapOf(
+            "Health & Fitness" to "الصحي",
+            "Family & Social" to "الاجتماعي",
+            "Finance & Investing" to "المالي والإستثماري",
+            "Career & Work" to "الوظيفي",
+            "Career & Learning" to "العلمي والعملي",
+            "Travel & Leisure" to "الترفيهي",
+            "Personal Growth" to "التطويري الشخصي",
+            "Spiritual & Faith" to "الجانب الشرعي",
+            "General Goals" to "أهداف عامة",
+            "Home & Family" to "المنزل والعائلة",
+            "Side Projects" to "مشاريع خاصة",
+            "Giving & Impact" to "العطاء والمبادرات",
+            "Category" to "مجال"
+        )
+
+        private fun translateCatName(raw: String, isEn: Boolean): String {
+            val trimmed = raw.trim()
+            return if (isEn) {
+                arToEnCategories[trimmed] ?: raw
+            } else {
+                enToArCategories[trimmed] ?: raw
+            }
+        }
 
         fun providerClassForSize(size: String?): Class<out AppWidgetProvider> {
             return when (size?.lowercase(Locale.US)) {
@@ -158,6 +208,15 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                     WidgetVariant.FULL_4X2 -> R.layout.ahdafi_home_widget
                 }
                 val views = RemoteViews(context.packageName, layoutId)
+                try {
+                    views.setInt(
+                        R.id.widget_root,
+                        "setLayoutDirection",
+                        if (summary.isEn) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_RTL
+                    )
+                } catch (_: Throwable) {
+                }
+
                 val chartBitmap = renderDonutBitmap(summary, variant)
                 views.setImageViewBitmap(R.id.widget_pie_image, chartBitmap)
 
@@ -166,19 +225,34 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                         // Pure clean 1x1 ring with year & % inside center
                     }
                     WidgetVariant.COMPACT_2X1 -> {
-                        views.setTextViewText(R.id.widget_title, "أهدافي ${summary.year}")
+                        views.setTextViewText(
+                            R.id.widget_title,
+                            if (summary.isEn) "Goals ${summary.year}" else "أهدافي ${summary.year}"
+                        )
                         val compactStats = if (summary.totalGoals > 0) {
-                            "✅ ${summary.completedGoals}/${summary.totalGoals} مكتمل"
+                            if (summary.isEn) {
+                                "✅ ${summary.completedGoals}/${summary.totalGoals} done"
+                            } else {
+                                "✅ ${summary.completedGoals}/${summary.totalGoals} مكتمل"
+                            }
                         } else {
-                            "ابدأ أهدافك"
+                            if (summary.isEn) "Start goals" else "ابدأ أهدافك"
                         }
                         views.setTextViewText(R.id.widget_stats, compactStats)
                     }
                     WidgetVariant.SLIM_4X1 -> {
                         val slimTitle = if (summary.totalGoals > 0) {
-                            "🎯 أهدافي ${summary.year} • المكتمل ${summary.completedGoals} من ${summary.totalGoals}"
+                            if (summary.isEn) {
+                                "🎯 Goals ${summary.year} • ${summary.completedGoals}/${summary.totalGoals} completed"
+                            } else {
+                                "🎯 أهدافي ${summary.year} • المكتمل ${summary.completedGoals} من ${summary.totalGoals}"
+                            }
                         } else {
-                            "🎯 أهدافي السنوية • ${summary.year}"
+                            if (summary.isEn) {
+                                "🎯 Annual Goals • ${summary.year}"
+                            } else {
+                                "🎯 أهدافي السنوية • ${summary.year}"
+                            }
                         }
                         views.setTextViewText(R.id.widget_title, slimTitle)
                         views.setTextViewText(R.id.widget_closest, summary.closestText)
@@ -186,12 +260,20 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                     WidgetVariant.FULL_4X2 -> {
                         views.setTextViewText(
                             R.id.widget_title,
-                            "🎯 أهدافي السنوية • ${summary.year}"
+                            if (summary.isEn) {
+                                "🎯 Annual Goals • ${summary.year}"
+                            } else {
+                                "🎯 أهدافي السنوية • ${summary.year}"
+                            }
                         )
                         val statsText = if (summary.totalGoals > 0) {
-                            "✅ المكتمل: ${summary.completedGoals} من ${summary.totalGoals} هدف"
+                            if (summary.isEn) {
+                                "✅ Completed: ${summary.completedGoals} of ${summary.totalGoals} goals"
+                            } else {
+                                "✅ المكتمل: ${summary.completedGoals} من ${summary.totalGoals} هدف"
+                            }
                         } else {
-                            "ابدأ بإضافة أهداف سنتك"
+                            if (summary.isEn) "Start adding your annual goals" else "ابدأ بإضافة أهداف سنتك"
                         }
                         views.setTextViewText(R.id.widget_stats, statsText)
                         views.setTextViewText(R.id.widget_closest, summary.closestText)
@@ -216,6 +298,7 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
 
         private fun readSummaryFromPrefs(context: Context): WidgetSummary {
             val defaultYear = Calendar.getInstance().get(Calendar.YEAR).toString()
+            val fallbackIsEn = Locale.getDefault().language == "en"
             try {
                 val prefs = context.getSharedPreferences(
                     "FlutterSharedPreferences",
@@ -227,15 +310,21 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                 if (raw.isNullOrBlank()) {
                     return WidgetSummary(
                         year = defaultYear,
+                        isEn = fallbackIsEn,
                         annualPct = 0.0,
                         totalGoals = 0,
                         completedGoals = 0,
-                        closestText = "اضغط لفتح التطبيق وإعداد أهدافك",
+                        closestText = if (fallbackIsEn) {
+                            "Tap to open the app and set your goals"
+                        } else {
+                            "اضغط لفتح التطبيق وإعداد أهدافك"
+                        },
                         slices = emptyList()
                     )
                 }
 
                 val root = JSONObject(raw)
+                val isEn = root.optString("languageCode", "ar").trim().lowercase(Locale.US) == "en"
                 val activeYear = root.optString("activeYear", defaultYear)
                 val capAt100 = root.optBoolean("capAt100", false)
                 val yearsArr = root.optJSONArray("years")
@@ -257,10 +346,15 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                 if (chosenYearObj == null) {
                     return WidgetSummary(
                         year = activeYear,
+                        isEn = isEn,
                         annualPct = 0.0,
                         totalGoals = 0,
                         completedGoals = 0,
-                        closestText = "اضغط لإضافة أهدافك لسنة $activeYear",
+                        closestText = if (isEn) {
+                            "Tap to add your $activeYear goals"
+                        } else {
+                            "اضغط لإضافة أهدافك لسنة $activeYear"
+                        },
                         slices = emptyList()
                     )
                 }
@@ -278,7 +372,7 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                 if (catsArr != null) {
                     for (i in 0 until catsArr.length()) {
                         val cat = catsArr.optJSONObject(i) ?: continue
-                        val catName = cat.optString("name", "مجال")
+                        val catName = translateCatName(cat.optString("name", "مجال"), isEn)
                         val colorLong = cat.optLong("colorValue", 0xFF14B8A6L)
                         val colorInt = colorLong.toInt()
                         val goalsArr = cat.optJSONArray("goals")
@@ -346,14 +440,23 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
 
                 val subLine = when {
                     !bestClosestTitle.isNullOrBlank() ->
-                        "🔥 قربت تختم: $bestClosestTitle (${bestClosestPct.roundToInt()}%)"
+                        if (isEn) {
+                            "🔥 Almost done: $bestClosestTitle (${bestClosestPct.roundToInt()}%)"
+                        } else {
+                            "🔥 قربت تختم: $bestClosestTitle (${bestClosestPct.roundToInt()}%)"
+                        }
                     !topCatName.isNullOrBlank() ->
-                        "⭐ الأعلى إنجازاً: $topCatName (${topCatPct.roundToInt()}%)"
-                    else -> "اضغط لتحديث أرقام أهدافك اليوم"
+                        if (isEn) {
+                            "⭐ Top category: $topCatName (${topCatPct.roundToInt()}%)"
+                        } else {
+                            "⭐ الأعلى إنجازاً: $topCatName (${topCatPct.roundToInt()}%)"
+                        }
+                    else -> if (isEn) "Tap to update today's progress" else "اضغط لتحديث أرقام أهدافك اليوم"
                 }
 
                 return WidgetSummary(
                     year = chosenYearObj.optString("year", activeYear),
+                    isEn = isEn,
                     annualPct = annualPct,
                     totalGoals = totalGoals,
                     completedGoals = completedGoals,
@@ -363,10 +466,15 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
             } catch (_: Throwable) {
                 return WidgetSummary(
                     year = defaultYear,
+                    isEn = fallbackIsEn,
                     annualPct = 0.0,
                     totalGoals = 0,
                     completedGoals = 0,
-                    closestText = "اضغط لفتح أهدافك السنوية",
+                    closestText = if (fallbackIsEn) {
+                        "Tap to open Annual Goals"
+                    } else {
+                        "اضغط لفتح أهدافك السنوية"
+                    },
                     slices = emptyList()
                 )
             }

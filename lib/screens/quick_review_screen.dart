@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/app_strings.dart';
 
 class QuickReviewScreen extends StatefulWidget {
   final YearPlan yearPlan;
@@ -40,7 +41,6 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
       }
     }
     if (all.isEmpty && _onlyIncomplete) {
-      // Fallback to showing all active goals if every single active goal is already 100%+
       for (final c in widget.yearPlan.categories) {
         for (final g in c.goals) {
           if (!g.isPaused) {
@@ -81,14 +81,17 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: 'أدخل الرقم الجديد (المطلوب: ${goal.formatValue(goal.target)})',
+            labelText: tr(
+              'أدخل الرقم الجديد (المطلوب: ${goal.formatValue(goal.target)})',
+              'Enter new value (Target: ${goal.formatValue(goal.target)})',
+            ),
             border: const OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
+            child: Text(tr('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -106,7 +109,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
               widget.onGoalProgressUpdated(cat, goal, prevGoalPct, prevCatPct);
               Navigator.pop(ctx);
             },
-            child: const Text('حفظ'),
+            child: Text(tr('حفظ', 'Save')),
           ),
         ],
       ),
@@ -120,9 +123,14 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
 
     if (deck.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('الجرد السريع للأهداف')),
-        body: const Center(
-          child: Text('لا توجد أهداف مضافة بعد لإجراء الجرد السريع'),
+        appBar: AppBar(title: Text(tr('الجرد السريع للأهداف', 'Quick Review'))),
+        body: Center(
+          child: Text(
+            tr(
+              'لا توجد أهداف مضافة بعد لإجراء الجرد السريع',
+              'No active goals available for quick review yet',
+            ),
+          ),
         ),
       );
     }
@@ -138,16 +146,18 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '⚡ الجرد السريع بدقيقة',
-          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+        title: Text(
+          tr('⚡ الجرد السريع بدقيقة', '⚡ 1-Minute Quick Review'),
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(left: 12),
+            padding: const EdgeInsetsDirectional.only(end: 12),
             child: FilterChip(
               label: Text(
-                _onlyIncomplete ? 'غير المكتملة' : 'كل الأهداف',
+                _onlyIncomplete
+                    ? tr('غير المكتملة', 'In Progress')
+                    : tr('كل الأهداف', 'All Goals'),
                 style: const TextStyle(fontSize: 11.5),
               ),
               selected: _onlyIncomplete,
@@ -165,19 +175,24 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Deck Progress Counter
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'هدف ${safeIdx + 1} من ${deck.length}',
+                    tr(
+                      'هدف ${safeIdx + 1} من ${deck.length}',
+                      'Goal ${safeIdx + 1} of ${deck.length}',
+                    ),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   Text(
-                    'تم تحديث ${_updatedGoalIdsInSession.length} في هذه الجلسة',
+                    tr(
+                      'تم تحديث ${_updatedGoalIdsInSession.length} في هذه الجلسة',
+                      'Updated ${_updatedGoalIdsInSession.length} in this session',
+                    ),
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFF14B8A6),
@@ -198,7 +213,6 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Main Focused Goal Card
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.all(20),
@@ -231,7 +245,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                                       color: cat.color, size: 16),
                                   const SizedBox(width: 6),
                                   Text(
-                                    cat.name,
+                                    cat.displayName,
                                     style: TextStyle(
                                       color: cat.color,
                                       fontWeight: FontWeight.w800,
@@ -274,9 +288,12 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'الإنجاز الحالي / المطلوب:',
-                                  style: TextStyle(fontSize: 13),
+                                Text(
+                                  tr(
+                                    'الإنجاز الحالي / المطلوب:',
+                                    'Current / Target:',
+                                  ),
+                                  style: const TextStyle(fontSize: 13),
                                 ),
                                 Row(
                                   children: [
@@ -320,9 +337,12 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                         ],
 
                         const SizedBox(height: 20),
-                        const Text(
-                          'تحديث سريع بلمسة واحدة:',
-                          style: TextStyle(
+                        Text(
+                          tr(
+                            'تحديث سريع بلمسة واحدة:',
+                            'One-Tap Quick Update:',
+                          ),
+                          style: const TextStyle(
                               fontSize: 12.5, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 10),
@@ -399,9 +419,9 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
 
                         if (goal.checklist.isNotEmpty) ...[
                           const SizedBox(height: 18),
-                          const Text(
-                            '☑️ الخطوات الفرعية:',
-                            style: TextStyle(
+                          Text(
+                            tr('☑️ الخطوات الفرعية:', '☑️ Sub-tasks:'),
+                            style: const TextStyle(
                                 fontSize: 12.5, fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 6),
@@ -454,7 +474,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text('السابق'),
+                      child: Text(tr('السابق', 'Previous')),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -476,7 +496,12 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                         }
                       },
                       child: Text(
-                        isLast ? 'إنهاء الجرد وحفظ التقدم ✅' : 'التالي ←',
+                        isLast
+                            ? tr(
+                                'إنهاء الجرد وحفظ التقدم ✅',
+                                'Finish Review & Save ✅',
+                              )
+                            : tr('التالي ←', 'Next →'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
