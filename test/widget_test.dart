@@ -279,4 +279,65 @@ void main() {
       greaterThan(DateTime.now().millisecondsSinceEpoch),
     );
   });
+
+  testWidgets(
+      'Stitch UI v1.6.0: Zero-scroll 2-column Bento grid, 3-stage weight strip, and Stitch theme presets render cleanly',
+      (WidgetTester tester) async {
+    final cats = CategoryIconCatalog.presets.take(7).map((p) {
+      return GoalCategory(
+        id: 'cat_${p.iconKey}',
+        name: p.label,
+        iconKey: p.iconKey,
+        colorValue: p.colorValue,
+        goals: p.iconKey == 'heart'
+            ? [
+                GoalItem(
+                  id: 'g_w',
+                  title: 'الوصول للوزن المثالي',
+                  startValue: 86.0,
+                  current: 81.4,
+                  target: 75.0,
+                  isDecimal: true,
+                  unit: 'كجم',
+                  mode: GoalCalcMode.reverse,
+                ),
+              ]
+            : [],
+      );
+    }).toList();
+
+    final db = AppDatabasePayload(
+      activeYear: '2026',
+      onboardingCompleted: true,
+      themePreset: 'royal',
+      darkMode: false,
+      years: [YearPlan(year: '2026', categories: cats)],
+    );
+
+    SharedPreferences.setMockInitialValues({});
+    await StorageBackupService().saveDatabase(db);
+
+    await tester.pumpWidget(const AhdafiAnnualGoalsApp());
+    await tester.pumpAndSettle();
+
+    // All 7 categories visible on one screen in the 2-column Bento grid
+    expect(find.text('مجالات الحياة (7)'), findsOneWidget);
+    expect(find.text('الصحي'), findsOneWidget);
+    expect(find.text('الجانب الشرعي'), findsOneWidget);
+
+    // Tap Health category Bento card to inspect 3-stage decimal weight strip
+    await tester.tap(find.text('الصحي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('هدف وزن عشري (0.1 كجم)'), findsOneWidget);
+    expect(find.text('البداية'), findsOneWidget);
+    expect(find.text('الحالي'), findsOneWidget);
+    expect(find.text('المطلوب'), findsOneWidget);
+    expect(find.text('81.4 كجم'), findsOneWidget);
+
+    await tester.tap(find.text('-0.1 كجم'));
+    await tester.pumpAndSettle();
+    expect(find.text('81.3 كجم'), findsOneWidget);
+  });
 }
+

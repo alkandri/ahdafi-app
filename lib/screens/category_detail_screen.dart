@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
@@ -904,7 +905,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = StitchPalette.of(context);
     final cat = widget.category;
     final catPct = cat.categoryPercentage(capAt100: widget.capAt100);
     final pausedCount = cat.goals.where((g) => g.isPaused).length;
@@ -912,27 +913,25 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Clean Category Summary Banner
+        // Stitch Category Summary Bento Card
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: cat.color.withValues(alpha: 0.3),
-            ),
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: palette.border),
+            boxShadow: palette.subtleShadow,
           ),
           child: Row(
             children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: cat.color,
-                  borderRadius: BorderRadius.circular(15),
+                  color: cat.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(cat.iconData, color: Colors.white, size: 24),
+                child: Icon(cat.iconData, color: cat.color, size: 23),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -941,17 +940,21 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   children: [
                     Text(
                       cat.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w900,
-                        fontSize: 16.5,
+                        fontSize: 16,
+                        color: palette.text,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       pausedCount > 0
                           ? '${cat.activeGoals.length} نشط • $pausedCount مؤجل'
-                          : '${cat.goals.length} أهداف في هذا المجال',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                          : 'إنجاز المجال (${cat.goals.length} أهداف)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: palette.muted,
                       ),
                     ),
                   ],
@@ -960,38 +963,58 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               if (cat.goals.length > 1)
                 IconButton(
                   tooltip: 'ترتيب الأهداف بالسحب',
+                  visualDensity: VisualDensity.compact,
                   onPressed: () =>
                       setState(() => _reorderMode = !_reorderMode),
                   icon: Icon(
                     Icons.swap_vert_rounded,
-                    color: _reorderMode
-                        ? cat.color
-                        : theme.colorScheme.onSurfaceVariant,
+                    color: _reorderMode ? cat.color : palette.muted,
                   ),
                 ),
-              Text(
-                '${catPct.toStringAsFixed(cat.iconKey == 'heart' && catPct != catPct.roundToDouble() ? 1 : 0)}%',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: cat.color,
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: cat.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    '${catPct.toStringAsFixed(cat.iconKey == 'heart' && catPct != catPct.roundToDouble() ? 1 : 0)}%',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w900,
+                      color: cat.color,
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // Goals List
         Expanded(
           child: cat.goals.isEmpty
               ? Center(
-                  child: Text(
-                    'لا توجد أهداف بعد في ${cat.name}\nاضغط الزر بالأسفل لإضافة هدفك الأول',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      height: 1.6,
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Text(
+                      'لا توجد أهداف بعد في ${cat.name}\nاضغط الزر بالأسفل لإضافة هدفك الأول 🎯',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        height: 1.6,
+                      ),
                     ),
                   ),
                 )
@@ -1010,15 +1033,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         return Card(
                           key: ValueKey(g.id),
                           margin: const EdgeInsets.only(bottom: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
                           child: ListTile(
                             leading: const Icon(Icons.drag_handle_rounded),
                             title: Text(
                               g.title,
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                                  const TextStyle(fontWeight: FontWeight.w800),
                             ),
                             trailing: Text(g.progressFractionText),
                           ),
@@ -1034,6 +1054,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             g.effectivePercentage(capAt100: widget.capAt100);
                         final barRatio = (pct / 100.0).clamp(0.0, 1.0);
                         final stepAmt = g.isDecimal ? 0.1 : 1.0;
+                        final isWeightGoal = g.mode == GoalCalcMode.reverse ||
+                            g.mode == GoalCalcMode.excelReverse;
                         final forgotten = !g.isPaused &&
                             g.daysSinceUpdate >= 18 &&
                             g.rawPercentage < 100;
@@ -1041,7 +1063,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             g.smartRequiredPaceArabic(widget.planYear);
 
                         return Opacity(
-                          opacity: g.isPaused ? 0.72 : 1.0,
+                          opacity: g.isPaused ? 0.76 : 1.0,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
                             onTap: () => _openGoalBottomSheet(
@@ -1051,15 +1073,17 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.32),
+                                color: g.isPaused
+                                    ? palette.surfaceAlt
+                                    : palette.surface,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
                                   color: g.isPaused
-                                      ? Colors.amber.withValues(alpha: 0.35)
-                                      : theme.dividerColor
-                                          .withValues(alpha: 0.18),
+                                      ? Colors.amber.withValues(alpha: 0.4)
+                                      : palette.border,
                                 ),
+                                boxShadow:
+                                    g.isPaused ? const [] : palette.subtleShadow,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1073,24 +1097,54 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
+                                            if (!g.isPaused && isWeightGoal)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    bottom: 4),
+                                                child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2.5),
+                                                  decoration: BoxDecoration(
+                                                    color: cat.color
+                                                        .withValues(alpha: 0.13),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            8),
+                                                  ),
+                                                  child: Text(
+                                                    'هدف وزن عشري (0.1 كجم)',
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: cat.color,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                             Row(
                                               children: [
                                                 Flexible(
                                                   child: Text(
                                                     g.title,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontWeight:
-                                                          FontWeight.w800,
+                                                          FontWeight.w900,
                                                       fontSize: 14.5,
+                                                      color: palette.text,
                                                     ),
                                                   ),
                                                 ),
                                                 if (!g.isPaused &&
                                                     g.rawPercentage >= 100) ...[
                                                   const SizedBox(width: 6),
-                                                  const Text('🏅',
-                                                      style: TextStyle(
-                                                          fontSize: 13)),
+                                                  const Text(
+                                                    '🏅',
+                                                    style:
+                                                        TextStyle(fontSize: 13),
+                                                  ),
                                                 ],
                                               ],
                                             ),
@@ -1099,11 +1153,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 padding:
                                                     EdgeInsets.only(top: 3),
                                                 child: Text(
-                                                  '⏸️ مؤجل مؤقتاً (مستبعد من حسبة النسبة)',
+                                                  '⏸️ مجمّد مؤقتاً (مستبعد من حسبة النسبة)',
                                                   style: TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w700,
-                                                    color: Colors.amber,
+                                                    color: Color(0xFFD97706),
                                                   ),
                                                 ),
                                               )
@@ -1116,8 +1170,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                   style: TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w600,
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant,
+                                                    color: palette.muted,
                                                   ),
                                                 ),
                                               ),
@@ -1132,8 +1185,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontSize: 12,
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant,
+                                                    color: palette.muted,
                                                   ),
                                                 ),
                                               ),
@@ -1145,7 +1197,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                   '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
                                                   style: const TextStyle(
                                                     fontSize: 11.5,
-                                                    color: Colors.amber,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFFD97706),
                                                   ),
                                                 ),
                                               ),
@@ -1163,12 +1216,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                           ),
                                           onPressed: () =>
                                               _toggleGoalPaused(g),
-                                          child: const Text(
+                                          child: Text(
                                             'تفعيل ▶️',
                                             style: TextStyle(
                                               fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF14B8A6),
+                                              fontWeight: FontWeight.w900,
+                                              color: palette.primary,
                                             ),
                                           ),
                                         )
@@ -1177,25 +1230,127 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: theme.colorScheme.surface,
+                                            color: cat.color
+                                                .withValues(alpha: 0.13),
                                             borderRadius:
                                                 BorderRadius.circular(10),
                                           ),
-                                          child: Text(
-                                            '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 12.5,
+                                          child: Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Text(
+                                              '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 12.5,
+                                                color: cat.color,
+                                              ),
                                             ),
                                           ),
                                         ),
                                     ],
                                   ),
 
+                                  // 3-Stage Visual Weight Strip for Reverse/Weight Goals (Stitch Design)
+                                  if (!g.isPaused && isWeightGoal) ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: palette.surfaceAlt,
+                                        borderRadius:
+                                            BorderRadius.circular(14),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  'البداية',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: palette.muted,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${g.formatValue(g.startValue)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: palette.text,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            width: 1,
+                                            height: 26,
+                                            color: palette.border,
+                                          ),
+                                          Expanded(
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  'الحالي',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: cat.color,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${g.formatValue(g.current)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: palette.text,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            width: 1,
+                                            height: 26,
+                                            color: palette.border,
+                                          ),
+                                          Expanded(
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  'المطلوب',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: palette.muted,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${g.formatValue(g.target)} ${g.unit.isEmpty ? 'كجم' : g.unit}',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: palette.text,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+
                                   // Inline Interactive Checklist Chips when present!
                                   if (!g.isPaused &&
                                       g.checklist.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 9),
                                     Wrap(
                                       spacing: 6,
                                       runSpacing: 6,
@@ -1207,20 +1362,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                               _toggleInlineSubTask(g, sub),
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 4),
+                                                horizontal: 8.5, vertical: 4.5),
                                             decoration: BoxDecoration(
                                               color: sub.done
                                                   ? cat.color
-                                                      .withValues(alpha: 0.16)
-                                                  : theme.colorScheme.surface,
+                                                      .withValues(alpha: 0.14)
+                                                  : palette.surfaceAlt,
                                               borderRadius:
                                                   BorderRadius.circular(10),
                                               border: Border.all(
                                                 color: sub.done
                                                     ? cat.color
-                                                    : theme.dividerColor
-                                                        .withValues(
-                                                            alpha: 0.25),
+                                                    : palette.border,
                                               ),
                                             ),
                                             child: Row(
@@ -1228,21 +1381,23 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                               children: [
                                                 Icon(
                                                   sub.done
-                                                      ? Icons.check_box_rounded
+                                                      ? Icons.check_circle_rounded
                                                       : Icons
-                                                          .check_box_outline_blank_rounded,
-                                                  size: 15,
+                                                          .radio_button_unchecked_rounded,
+                                                  size: 14.5,
                                                   color: sub.done
                                                       ? cat.color
-                                                      : theme.colorScheme
-                                                          .onSurfaceVariant,
+                                                      : palette.muted,
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Text(
                                                   sub.title,
                                                   style: TextStyle(
                                                     fontSize: 11.5,
-                                                    fontWeight: FontWeight.w600,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: sub.done
+                                                        ? cat.color
+                                                        : palette.text,
                                                     decoration: sub.done
                                                         ? TextDecoration
                                                             .lineThrough
@@ -1267,9 +1422,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 BorderRadius.circular(99),
                                             child: LinearProgressIndicator(
                                               value: barRatio,
-                                              minHeight: 8,
+                                              minHeight: 7,
                                               backgroundColor:
-                                                  theme.colorScheme.surface,
+                                                  palette.surfaceAlt,
                                               valueColor:
                                                   AlwaysStoppedAnimation<Color>(
                                                 pct < 0
@@ -1279,32 +1434,49 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
-                                        _MiniStepBtn(
-                                          label: g.isDecimal ? '-0.1' : '-',
-                                          backgroundColor:
-                                              theme.colorScheme.surface,
-                                          textColor:
-                                              theme.colorScheme.onSurface,
-                                          onTap: () => _quickStep(g, -stepAmt),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8),
-                                          child: Text(
-                                            g.progressFractionText,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 12.5,
+                                        const SizedBox(width: 10),
+                                        if (isWeightGoal) ...[
+                                          _MiniStepBtn(
+                                            label: '-0.1 كجم',
+                                            backgroundColor: cat.color,
+                                            textColor: Colors.white,
+                                            onTap: () =>
+                                                _quickStep(g, -stepAmt),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          _MiniStepBtn(
+                                            label: '+0.1',
+                                            backgroundColor: palette.surfaceAlt,
+                                            textColor: palette.text,
+                                            onTap: () => _quickStep(g, stepAmt),
+                                          ),
+                                        ] else ...[
+                                          _MiniStepBtn(
+                                            label: g.isDecimal ? '-0.1' : '-',
+                                            backgroundColor: palette.surfaceAlt,
+                                            textColor: palette.text,
+                                            onTap: () =>
+                                                _quickStep(g, -stepAmt),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8),
+                                            child: Text(
+                                              g.progressFractionText,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 12.5,
+                                                color: palette.text,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        _MiniStepBtn(
-                                          label: g.isDecimal ? '+0.1' : '+',
-                                          backgroundColor: cat.color,
-                                          textColor: Colors.white,
-                                          onTap: () => _quickStep(g, stepAmt),
-                                        ),
+                                          _MiniStepBtn(
+                                            label: g.isDecimal ? '+0.1' : '+1',
+                                            backgroundColor: cat.color,
+                                            textColor: Colors.white,
+                                            onTap: () => _quickStep(g, stepAmt),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ],
@@ -1323,9 +1495,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           icon: const Icon(Icons.add_rounded),
           label: Text('إضافة هدف جديد في ${cat.name}'),
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF0D9488),
+            backgroundColor: palette.primary,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 13.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
             ),

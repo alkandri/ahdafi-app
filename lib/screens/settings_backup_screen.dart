@@ -10,6 +10,7 @@ import '../services/pdf_report_service.dart';
 import '../services/storage_backup_service.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/pin_security.dart';
+import '../utils/stitch_theme.dart';
 import '../widgets/pie_chart_widget.dart';
 
 class SettingsBackupScreen extends StatefulWidget {
@@ -609,12 +610,139 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
 
         const SizedBox(height: 14),
 
+        // 2.5 STITCH DESIGN SYSTEM THEME SELECTOR CARD
+        Builder(
+          builder: (ctx) {
+            final palette = StitchPalette.of(ctx);
+            final currentPreset =
+                StitchThemeCatalog.normalize(widget.db.themePreset);
+            return Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: palette.border),
+                boxShadow: palette.subtleShadow,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.palette_outlined,
+                        color: palette.primary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'نمط التصميم والألوان (Stitch Themes)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                          color: palette.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (final opt in StitchThemeCatalog.options)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          setState(() => widget.db.themePreset = opt.id);
+                          widget.onSettingsChanged();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: currentPreset == opt.id
+                                ? opt.primary.withValues(alpha: 0.11)
+                                : palette.surfaceAlt,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: currentPreset == opt.id
+                                  ? opt.primary
+                                  : palette.border,
+                              width: currentPreset == opt.id ? 1.7 : 1.0,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: opt.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  color: opt.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opt.title,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.8,
+                                        color: palette.text,
+                                      ),
+                                    ),
+                                    Text(
+                                      opt.subtitle,
+                                      style: TextStyle(
+                                        fontSize: 11.2,
+                                        color: palette.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                currentPreset == opt.id
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                color: currentPreset == opt.id
+                                    ? opt.primary
+                                    : palette.muted,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+
+        const SizedBox(height: 14),
+
         // 3. PRIVACY, CALCULATION & DISPLAY PREFERENCES
         Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.32),
+            color: StitchPalette.of(context).surface,
             borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: StitchPalette.of(context).border),
+            boxShadow: StitchPalette.of(context).subtleShadow,
           ),
           child: Column(
             children: [
@@ -684,9 +812,10 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.28),
+            color: StitchPalette.of(context).surface,
             borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: StitchPalette.of(context).border),
+            boxShadow: StitchPalette.of(context).subtleShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,7 +829,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.5.1',
+                    'الإصدار 1.6.0',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

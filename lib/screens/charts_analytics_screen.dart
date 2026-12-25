@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
 class ChartsAnalyticsScreen extends StatefulWidget {
@@ -713,13 +714,14 @@ class _StatusKpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = StitchPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+        boxShadow: palette.subtleShadow,
       ),
       child: Column(
         children: [
@@ -739,7 +741,7 @@ class _StatusKpiCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: palette.muted,
             ),
           ),
         ],
@@ -761,6 +763,7 @@ class _ChartTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = StitchPalette.of(context);
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -768,7 +771,7 @@ class _ChartTabButton extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF0D9488) : Colors.transparent,
+            color: active ? palette.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
@@ -779,7 +782,7 @@ class _ChartTabButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
-              color: active ? Colors.white : null,
+              color: active ? Colors.white : palette.muted,
             ),
           ),
         ),

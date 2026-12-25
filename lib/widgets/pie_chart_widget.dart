@@ -1,13 +1,16 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
+import '../utils/stitch_theme.dart';
 
 class InteractiveGoalsPieChart extends StatelessWidget {
   final List<GoalCategory> categories;
   final String year;
   final double annualPercentage;
   final bool capAt100;
+  final String? highlightedCategoryId;
   final ValueChanged<GoalCategory>? onCategoryTap;
+  final VoidCallback? onCenterTap;
   final double size;
 
   const InteractiveGoalsPieChart({
@@ -16,28 +19,33 @@ class InteractiveGoalsPieChart extends StatelessWidget {
     required this.year,
     required this.annualPercentage,
     required this.capAt100,
+    this.highlightedCategoryId,
     this.onCategoryTap,
-    this.size = 256,
+    this.onCenterTap,
+    this.size = 160,
   });
 
   List<double> _computeSliceWeights() {
     return categories.map((c) {
       final pct = c.categoryPercentage(capAt100: capAt100);
-      return pct.clamp(0.0, 120.0) < 20.0 ? 20.0 : pct.clamp(20.0, 120.0);
+      return pct.clamp(0.0, 120.0) < 22.0 ? 22.0 : pct.clamp(22.0, 120.0);
     }).toList();
   }
 
   void _handleTapUp(TapUpDetails details) {
-    if (categories.isEmpty || onCategoryTap == null) return;
+    if (categories.isEmpty) return;
     final center = Offset(size / 2, size / 2);
     final pos = details.localPosition - center;
     final dist = pos.distance;
-    final outerR = size * 0.445;
-    final innerR = size * 0.255;
+    final midR = size * 0.375;
+    final halfStroke = size * 0.075;
 
-    if (dist < innerR * 0.85 || dist > outerR * 1.08) return;
+    if (dist < midR - halfStroke * 1.45) {
+      onCenterTap?.call();
+      return;
+    }
+    if (dist > midR + halfStroke * 1.55 || onCategoryTap == null) return;
 
-    // Normalize angle starting from top (-pi/2) clockwise in [0, 2*pi)
     double angle = math.atan2(pos.dy, pos.dx) + math.pi / 2;
     if (angle < 0) angle += math.pi * 2;
 
@@ -58,117 +66,167 @@ class InteractiveGoalsPieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final annualText = '${annualPercentage.toStringAsFixed(1)}%';
+    final palette = StitchPalette.of(context);
+    final highlightedCat = highlightedCategoryId == null
+        ? null
+        : categories
+            .where((c) => c.id == highlightedCategoryId)
+            .firstOrNull;
+
+    final displayPct = highlightedCat != null
+        ? highlightedCat.categoryPercentage(capAt100: capAt100)
+        : annualPercentage;
+    final pctText = highlightedCat != null &&
+            (displayPct - displayPct.roundToDouble()).abs() < 0.05
+        ? '${displayPct.round()}%'
+        : '${displayPct.toStringAsFixed(1)}%';
+    final subtitleText =
+        highlightedCat != null ? highlightedCat.name : 'الإنجاز العام';
 
     if (categories.isEmpty) {
       return Container(
-        height: 200,
+        height: 132,
         alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(28),
+          color: palette.surfaceAlt,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: palette.border),
         ),
         child: Text(
-          'أضف مجالك الأول لتظهر دائرتك السنوية',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          'أضف مجالك الأول لتظهر حلقة الإنجاز السنوية 🎯',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.muted,
+            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
           ),
         ),
       );
     }
 
-    return Center(
-      child: GestureDetector(
-        onTapUp: _handleTapUp,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              CustomPaint(
-                size: Size(size, size),
-                painter: _GoalsDonutPainter(
-                  categories: categories,
-                  weights: _computeSliceWeights(),
-                  capAt100: capAt100,
-                  dividerColor: theme.scaffoldBackgroundColor,
-                ),
+    final compact = size < 155;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: _handleTapUp,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              size: Size(size, size),
+              painter: _StitchDonutPainter(
+                categories: categories,
+                weights: _computeSliceWeights(),
+                highlightedCategoryId: highlightedCategoryId,
+                trackColor: palette.surfaceAlt,
               ),
-              Column(
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: size * 0.21),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'إنجاز $year',
-                    textDirection: TextDirection.rtl,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                      fontSize: size < 200 ? 11.5 : 12.5,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text(
-                      annualText,
-                      style: theme.textTheme.headlineMedium?.copyWith(
+                      pctText,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: highlightedCat?.color ?? palette.text,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.5,
-                        fontSize: size < 200 ? 22 : 26,
+                        fontSize: compact ? 18.5 : 21.5,
+                        height: 1.05,
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitleText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontWeight: FontWeight.w700,
+                      fontSize: compact ? 10.5 : 11.5,
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _GoalsDonutPainter extends CustomPainter {
+class _StitchDonutPainter extends CustomPainter {
   final List<GoalCategory> categories;
   final List<double> weights;
-  final bool capAt100;
-  final Color dividerColor;
+  final String? highlightedCategoryId;
+  final Color trackColor;
 
-  _GoalsDonutPainter({
+  _StitchDonutPainter({
     required this.categories,
     required this.weights,
-    required this.capAt100,
-    required this.dividerColor,
+    required this.highlightedCategoryId,
+    required this.trackColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (categories.isEmpty) return;
     final center = Offset(size.width / 2, size.height / 2);
-    final outerR = size.width * 0.445;
-    final innerR = size.width * 0.258;
-    final ringThickness = outerR - innerR;
-    final midR = innerR + ringThickness / 2;
+    final midR = size.width * 0.382;
+    final baseStroke = (size.width * 0.095).clamp(11.0, 17.0);
+
+    // Subtle background ring track
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = baseStroke;
+    canvas.drawCircle(center, midR, trackPaint);
 
     final totalW = weights.fold<double>(0.0, (a, b) => a + b);
     if (totalW <= 0) return;
 
     double startAngle = -math.pi / 2;
-    final gapRadians = categories.length > 1 ? 0.032 : 0.0;
+    final useRoundedCaps = categories.length <= 8;
+    final capCompensation = useRoundedCaps ? (baseStroke / midR) : 0.0;
+    final visualGap = categories.length > 1 ? 0.055 : 0.0;
 
     for (int i = 0; i < categories.length; i++) {
       final cat = categories[i];
       final fullSweep = (weights[i] / totalW) * math.pi * 2;
-      final drawSweep = math.max(0.02, fullSweep - gapRadians);
-      final drawStart = startAngle + gapRadians / 2;
+      final isHighlighted =
+          highlightedCategoryId != null && highlightedCategoryId == cat.id;
+      final isDimmed =
+          highlightedCategoryId != null && highlightedCategoryId != cat.id;
+
+      final totalGap = categories.length > 1
+          ? math.min(fullSweep * 0.65, capCompensation + visualGap)
+          : 0.0;
+      final drawSweep = math.max(0.025, fullSweep - totalGap);
+      final drawStart = startAngle + totalGap / 2;
+
+      final strokeW = isHighlighted ? baseStroke * 1.24 : baseStroke;
+      final segColor =
+          isDimmed ? cat.color.withValues(alpha: 0.26) : cat.color;
 
       final paint = Paint()
-        ..color = cat.color
+        ..color = segColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = ringThickness
-        ..strokeCap = StrokeCap.butt;
+        ..strokeWidth = strokeW
+        ..strokeCap =
+            (useRoundedCaps && fullSweep > capCompensation + 0.07)
+                ? StrokeCap.round
+                : StrokeCap.butt;
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: midR),
@@ -178,36 +236,10 @@ class _GoalsDonutPainter extends CustomPainter {
         paint,
       );
 
-      final pct = cat.categoryPercentage(capAt100: capAt100).round();
-      // Only draw percentage inside wide slices when > 0% so 0% is not repeated 7 times
-      if (fullSweep >= 0.63 && pct > 0) {
-        final midAngle = startAngle + fullSweep / 2;
-        final labelPos = Offset(
-          center.dx + midR * math.cos(midAngle),
-          center.dy + midR * math.sin(midAngle),
-        );
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '$pct%',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: size.width < 200 ? 11 : 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-
-        tp.paint(
-          canvas,
-          Offset(labelPos.dx - tp.width / 2, labelPos.dy - tp.height / 2),
-        );
-      }
-
       startAngle += fullSweep;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _GoalsDonutPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _StitchDonutPainter oldDelegate) => true;
 }

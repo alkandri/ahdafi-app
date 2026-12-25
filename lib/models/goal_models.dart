@@ -793,6 +793,7 @@ class AppDatabasePayload {
   String pinHash;
   String pinSalt;
   bool darkMode;
+  String themePreset;
   String? lastBackupAtIso;
   List<YearPlan> years;
   List<ReminderSchedule> reminders;
@@ -805,7 +806,8 @@ class AppDatabasePayload {
     this.biometricLockEnabled = false,
     this.pinHash = '',
     this.pinSalt = '',
-    this.darkMode = true,
+    this.darkMode = false,
+    this.themePreset = 'emerald',
     this.lastBackupAtIso,
     List<YearPlan>? years,
     List<ReminderSchedule>? reminders,
@@ -842,7 +844,8 @@ class AppDatabasePayload {
       biometricLockEnabled: false,
       pinHash: '',
       pinSalt: '',
-      darkMode: true,
+      darkMode: false,
+      themePreset: 'emerald',
       lastBackupAtIso: null,
       years: [YearPlan(year: currentYr, categories: [])],
       reminders: [],
@@ -874,6 +877,7 @@ class AppDatabasePayload {
       'biometricLockEnabled':
           includeLocalAuthSecrets ? biometricLockEnabled : false,
       'darkMode': darkMode,
+      'themePreset': themePreset,
       'lastBackupAtIso': lastBackupAtIso,
       'years': years.map((y) => y.toJson()).toList(),
       'reminders': reminders.map((r) => r.toJson()).toList(),
@@ -931,6 +935,10 @@ class AppDatabasePayload {
     }
 
     final lockRequested = json['biometricLockEnabled'] == true;
+    final rawPreset = _safeBoundedText(json['themePreset'], 'emerald', 24);
+    final validPreset = const {'emerald', 'royal', 'warm'}.contains(rawPreset)
+        ? rawPreset
+        : 'emerald';
 
     return AppDatabasePayload(
       schemaVersion: 2,
@@ -942,7 +950,8 @@ class AppDatabasePayload {
           lockRequested && resolvedHash.isNotEmpty && resolvedSalt.isNotEmpty,
       pinHash: resolvedHash,
       pinSalt: resolvedSalt,
-      darkMode: json['darkMode'] != false,
+      darkMode: json['darkMode'] is bool ? (json['darkMode'] as bool) : false,
+      themePreset: validPreset,
       lastBackupAtIso: json['lastBackupAtIso']?.toString(),
       years: parsedYears,
       reminders: parsedReminders,
