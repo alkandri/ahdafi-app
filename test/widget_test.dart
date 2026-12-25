@@ -193,4 +193,90 @@ void main() {
         String.fromCharCodes(pdfBytes.sublist(pdfBytes.length - 12));
     expect(tail, contains('%%EOF'));
   });
+
+  test(
+      'AppSec: Salted PBKDF2-HMAC-SHA256 hashes PIN, strips secrets from external backups, and neutralizes Excel formula injection',
+      () {
+    final db = AppDatabasePayload.freshForNewUser();
+    db.setPin('4829');
+    db.biometricLockEnabled = true;
+
+    expect(db.hasPinConfigured, isTrue);
+    expect(db.pinHash, isNot('4829'));
+    expect(db.pinHash.length, 64); // 256-bit hex
+    expect(db.verifyPin('4829'), isTrue);
+    expect(db.verifyPin('1111'), isFalse);
+    expect(db.verifyPin(''), isFalse);
+
+    // External backup export MUST NOT contain pinCode, pinHash, or pinSalt
+    final exportedBackup = db.toPrettyJsonString();
+    expect(exportedBackup.contains('4829'), isFalse);
+    expect(exportedBackup.contains('pinCode'), isFalse);
+    expect(exportedBackup.contains('pinHash'), isFalse);
+    expect(exportedBackup.contains('pinSalt'), isFalse);
+
+    // Legacy plaintext pinCode automatically migrates to PBKDF2 hash
+    final migrated = AppDatabasePayload.fromJson({
+      'activeYear': '2027',
+      'biometricLockEnabled': true,
+      'pinCode': '7391',
+      'years': [],
+    });
+    expect(migrated.hasPinConfigured, isTrue);
+    expect(migrated.verifyPin('7391'), isTrue);
+
+    // Excel formula injection neutralization
+    expect(
+      StorageBackupService.sanitizeSpreadsheetCell("=CMD|' /C calc'!A0"),
+      startsWith(' '),
+    );
+    expect(
+      StorageBackupService.sanitizeSpreadsheetCell('+SUM(A1:A2)'),
+      startsWith(' '),
+    );
+    expect(
+      StorageBackupService.sanitizeSpreadsheetCell('قراءة 12 كتاب'),
+      'قراءة 12 كتاب',
+    );
+  });
+
+  testWidgets(
+      'AppSec: AppLockScreen triggers temporary brute-force lockout after 5 failed PIN attempts',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageBackupService();
+    final db = AppDatabasePayload.freshForNewUser()
+      ..setPin('5924')
+      ..biometricLockEnabled = true;
+
+    bool unlocked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppLockScreen(
+          db: db,
+          storageService: storage,
+          onUnlockSuccess: () => unlocked = true,
+          onRetryBiometric: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Enter 5 wrong PINs
+    for (int i = 0; i < 5; i++) {
+      await tester.enterText(find.byType(TextField), '0000');
+      await tester.tap(find.text('دخول بالرمز'));
+      await tester.pump();
+    }
+
+    expect(unlocked, isFalse);
+    expect(find.textContaining('انتظر'), findsOneWidget);
+
+    final lockState = await storage.loadPinLockoutState();
+    expect(lockState.failedAttempts, 5);
+    expect(
+      lockState.lockoutUntilMs,
+      greaterThan(DateTime.now().millisecondsSinceEpoch),
+    );
+  });
 }

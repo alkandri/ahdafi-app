@@ -1,5 +1,22 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import '../utils/pin_security.dart';
+
+double _safeFiniteDouble(dynamic raw, double fallback, {double? minVal}) {
+  final val = (raw is num)
+      ? raw.toDouble()
+      : double.tryParse(raw?.toString() ?? '');
+  if (val == null || val.isNaN || val.isInfinite) return fallback;
+  final clamped = val.clamp(-1e9, 1e9);
+  if (minVal != null && clamped < minVal) return minVal;
+  return clamped;
+}
+
+String _safeBoundedText(dynamic raw, String fallback, int maxLen) {
+  final s = (raw?.toString() ?? '').trim();
+  if (s.isEmpty) return fallback;
+  return s.length <= maxLen ? s : s.substring(0, maxLen);
+}
 
 enum GoalCalcMode {
   normal,
@@ -461,7 +478,7 @@ class GoalItem {
     final parsedHistory = <GoalHistoryEntry>[];
     final rawHist = json['history'];
     if (rawHist is List) {
-      for (final h in rawHist) {
+      for (final h in rawHist.take(60)) {
         if (h is Map) {
           parsedHistory
               .add(GoalHistoryEntry.fromJson(Map<String, dynamic>.from(h)));
@@ -472,7 +489,7 @@ class GoalItem {
     final parsedChecklist = <GoalSubTask>[];
     final rawCheck = json['checklist'];
     if (rawCheck is List) {
-      for (final s in rawCheck) {
+      for (final s in rawCheck.take(100)) {
         if (s is Map) {
           parsedChecklist
               .add(GoalSubTask.fromJson(Map<String, dynamic>.from(s)));
@@ -481,18 +498,22 @@ class GoalItem {
     }
 
     return GoalItem(
-      id: (json['id'] ?? 'g_${DateTime.now().microsecondsSinceEpoch}')
-          .toString(),
-      title: (json['title'] ?? 'هدف').toString(),
-      current: (json['current'] as num?)?.toDouble() ?? 0.0,
-      target: (json['target'] as num?)?.toDouble() ?? 1.0,
+      id: _safeBoundedText(
+        json['id'],
+        'g_${DateTime.now().microsecondsSinceEpoch}',
+        80,
+      ),
+      title: _safeBoundedText(json['title'], 'هدف', 200),
+      current: _safeFiniteDouble(json['current'], 0.0),
+      target: _safeFiniteDouble(json['target'], 1.0, minVal: 0.0001),
       mode: GoalCalcMode.fromJson(json['mode']?.toString()),
       isDecimal: json['isDecimal'] == true,
-      unit: (json['unit'] ?? '').toString(),
-      startValue: (json['startValue'] as num?)?.toDouble() ??
-          (json['startVal'] as num?)?.toDouble() ??
-          120.0,
-      note: (json['note'] ?? '').toString(),
+      unit: _safeBoundedText(json['unit'], '', 30),
+      startValue: _safeFiniteDouble(
+        json['startValue'] ?? json['startVal'],
+        120.0,
+      ),
+      note: _safeBoundedText(json['note'], '', 1500),
       isPaused: json['isPaused'] == true,
       updatedAtIso: json['updatedAtIso']?.toString(),
       history: parsedHistory,
@@ -769,19 +790,21 @@ class AppDatabasePayload {
   bool onboardingCompleted;
   bool capAt100;
   bool biometricLockEnabled;
-  String pinCode;
+  String pinHash;
+  String pinSalt;
   bool darkMode;
   String? lastBackupAtIso;
   List<YearPlan> years;
   List<ReminderSchedule> reminders;
 
   AppDatabasePayload({
-    this.schemaVersion = 1,
+    this.schemaVersion = 2,
     required this.activeYear,
     this.onboardingCompleted = false,
     this.capAt100 = false,
     this.biometricLockEnabled = false,
-    this.pinCode = '',
+    this.pinHash = '',
+    this.pinSalt = '',
     this.darkMode = true,
     this.lastBackupAtIso,
     List<YearPlan>? years,
@@ -789,16 +812,36 @@ class AppDatabasePayload {
   })  : years = years ?? [],
         reminders = reminders ?? [];
 
+  bool get hasPinConfigured => pinHash.isNotEmpty && pinSalt.isNotEmpty;
+
+  /// Hashes and stores a new PIN using salted PBKDF2-HMAC-SHA256 (never storing plaintext).
+  void setPin(String rawPin) {
+    final salt = PinSecurityHelper.generateSaltHex();
+    pinSalt = salt;
+    pinHash = PinSecurityHelper.hashPin(rawPin, salt);
+  }
+
+  /// Verifies a candidate PIN against the stored one-way PBKDF2 hash in constant time.
+  bool verifyPin(String candidatePin) {
+    if (!hasPinConfigured) return false;
+    return PinSecurityHelper.verifyPin(
+      candidatePin: candidatePin,
+      expectedHashHex: pinHash,
+      saltHex: pinSalt,
+    );
+  }
+
   /// Completely clean empty state for brand-new users (no personal data preloaded!)
   factory AppDatabasePayload.freshForNewUser() {
     final currentYr = DateTime.now().year.toString();
     return AppDatabasePayload(
-      schemaVersion: 1,
+      schemaVersion: 2,
       activeYear: currentYr,
       onboardingCompleted: false,
       capAt100: false,
       biometricLockEnabled: false,
-      pinCode: '',
+      pinHash: '',
+      pinSalt: '',
       darkMode: true,
       lastBackupAtIso: null,
       years: [YearPlan(year: currentYr, categories: [])],
@@ -819,29 +862,37 @@ class AppDatabasePayload {
     return created;
   }
 
-  Map<String, dynamic> toJson() => {
-        'app': 'ahdafi_annual_goals',
-        'schemaVersion': schemaVersion,
-        'exportedAtIso': DateTime.now().toIso8601String(),
-        'activeYear': activeYear,
-        'onboardingCompleted': onboardingCompleted,
-        'capAt100': capAt100,
-        'biometricLockEnabled': biometricLockEnabled,
-        'pinCode': pinCode,
-        'darkMode': darkMode,
-        'lastBackupAtIso': lastBackupAtIso,
-        'years': years.map((y) => y.toJson()).toList(),
-        'reminders': reminders.map((r) => r.toJson()).toList(),
-      };
+  /// External backups (`includeLocalAuthSecrets = false`) NEVER expose PIN hashes, salts, or lock secrets.
+  Map<String, dynamic> toJson({bool includeLocalAuthSecrets = false}) {
+    final map = <String, dynamic>{
+      'app': 'ahdafi_annual_goals',
+      'schemaVersion': schemaVersion,
+      'exportedAtIso': DateTime.now().toIso8601String(),
+      'activeYear': activeYear,
+      'onboardingCompleted': onboardingCompleted,
+      'capAt100': capAt100,
+      'biometricLockEnabled':
+          includeLocalAuthSecrets ? biometricLockEnabled : false,
+      'darkMode': darkMode,
+      'lastBackupAtIso': lastBackupAtIso,
+      'years': years.map((y) => y.toJson()).toList(),
+      'reminders': reminders.map((r) => r.toJson()).toList(),
+    };
+    if (includeLocalAuthSecrets && hasPinConfigured) {
+      map['pinHash'] = pinHash;
+      map['pinSalt'] = pinSalt;
+    }
+    return map;
+  }
 
-  String toPrettyJsonString() =>
-      const JsonEncoder.withIndent('  ').convert(toJson());
+  String toPrettyJsonString() => const JsonEncoder.withIndent('  ')
+      .convert(toJson(includeLocalAuthSecrets: false));
 
   factory AppDatabasePayload.fromJson(Map<String, dynamic> json) {
     final rawYears = json['years'];
     final parsedYears = <YearPlan>[];
     if (rawYears is List) {
-      for (final y in rawYears) {
+      for (final y in rawYears.take(50)) {
         if (y is Map) {
           parsedYears.add(YearPlan.fromJson(Map<String, dynamic>.from(y)));
         }
@@ -851,7 +902,7 @@ class AppDatabasePayload {
     final rawReminders = json['reminders'];
     final parsedReminders = <ReminderSchedule>[];
     if (rawReminders is List) {
-      for (final r in rawReminders) {
+      for (final r in rawReminders.take(100)) {
         if (r is Map) {
           parsedReminders
               .add(ReminderSchedule.fromJson(Map<String, dynamic>.from(r)));
@@ -867,14 +918,30 @@ class AppDatabasePayload {
       parsedYears.add(YearPlan(year: defaultYr, categories: []));
     }
 
+    String resolvedHash = _safeBoundedText(json['pinHash'], '', 128);
+    String resolvedSalt = _safeBoundedText(json['pinSalt'], '', 64);
+
+    // One-time transparent migration from legacy plaintext pinCode -> PBKDF2 hash
+    final legacyPin = (json['pinCode']?.toString() ?? '').trim();
+    if (resolvedHash.isEmpty &&
+        legacyPin.isNotEmpty &&
+        PinSecurityHelper.isValidPinFormat(legacyPin)) {
+      resolvedSalt = PinSecurityHelper.generateSaltHex();
+      resolvedHash = PinSecurityHelper.hashPin(legacyPin, resolvedSalt);
+    }
+
+    final lockRequested = json['biometricLockEnabled'] == true;
+
     return AppDatabasePayload(
-      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
-      activeYear: (json['activeYear'] ?? defaultYr).toString(),
+      schemaVersion: 2,
+      activeYear: _safeBoundedText(json['activeYear'], defaultYr, 12),
       onboardingCompleted: json['onboardingCompleted'] == true ||
           parsedYears.any((y) => y.categories.isNotEmpty),
       capAt100: json['capAt100'] == true,
-      biometricLockEnabled: json['biometricLockEnabled'] == true,
-      pinCode: (json['pinCode'] ?? '').toString(),
+      biometricLockEnabled:
+          lockRequested && resolvedHash.isNotEmpty && resolvedSalt.isNotEmpty,
+      pinHash: resolvedHash,
+      pinSalt: resolvedSalt,
       darkMode: json['darkMode'] != false,
       lastBackupAtIso: json['lastBackupAtIso']?.toString(),
       years: parsedYears,

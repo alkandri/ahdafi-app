@@ -9,6 +9,7 @@ import '../services/home_widget_service.dart';
 import '../services/pdf_report_service.dart';
 import '../services/storage_backup_service.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/pin_security.dart';
 import '../widgets/pie_chart_widget.dart';
 
 class SettingsBackupScreen extends StatefulWidget {
@@ -54,49 +55,60 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
   }
 
   void _showPinSetupDialog() {
-    final pinCtrl = TextEditingController(text: widget.db.pinCode);
+    final pinCtrl = TextEditingController();
+    String? pinError;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('رمز PIN الاحتياطي (4 أرقام)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'يُستخدم الرمز لفتح التطبيق مع البصمة أو في حال تعذر قراءة البصمة:',
-              style: TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: pinCtrl,
-              maxLength: 4,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'أدخل 4 أرقام',
-                border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('رمز PIN الاحتياطي (4 إلى 6 أرقام)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'يُحفظ الرمز مشفراً باتجاه واحد (PBKDF2-SHA256) على جهازك فقط لفتح التطبيق مع البصمة:',
+                style: TextStyle(fontSize: 12.5),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinCtrl,
+                maxLength: 6,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'أدخل 4 إلى 6 أرقام',
+                  errorText: pinError,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final pin = pinCtrl.text.trim();
+                if (!PinSecurityHelper.isValidPinFormat(pin)) {
+                  setDialogState(() {
+                    pinError = 'يجب إدخال رمز مكوّن من 4 إلى 6 أرقام';
+                  });
+                  return;
+                }
+                setState(() {
+                  widget.db.setPin(pin);
+                  widget.db.biometricLockEnabled = true;
+                });
+                widget.onSettingsChanged();
+                Navigator.pop(ctx);
+              },
+              child: const Text('تفعيل القفل'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final pin = pinCtrl.text.trim();
-              setState(() {
-                widget.db.pinCode = pin;
-                widget.db.biometricLockEnabled = true;
-              });
-              widget.onSettingsChanged();
-              Navigator.pop(ctx);
-            },
-            child: const Text('تفعيل القفل'),
-          ),
-        ],
       ),
     );
   }
@@ -554,11 +566,12 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                       widget.db.currentYearPlan,
                       capAt100: widget.db.capAt100,
                     );
-                  } catch (e) {
+                  } catch (_) {
                     if (context.mounted) {
                       showAppSnackBar(
                         context,
-                        message: 'تعذر إنشاء ملف PDF: $e',
+                        message:
+                            'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
                       );
                     }
                   }
@@ -687,7 +700,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.5.0',
+                    'الإصدار 1.5.1',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

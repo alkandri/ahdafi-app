@@ -97,7 +97,6 @@ class NotificationBiometricService {
         final androidPlugin =
             _notifications.resolvePlatformSpecificImplementation<
                 AndroidFlutterLocalNotificationsPlugin>();
-        await androidPlugin?.requestExactAlarmsPermission();
         final granted =
             await androidPlugin?.requestNotificationsPermission() ?? true;
         return granted;
@@ -123,6 +122,7 @@ class NotificationBiometricService {
       channelDescription: 'إشعارات متابعة الأهداف السنوية والتحديث السريع',
       importance: Importance.max,
       priority: Priority.high,
+      visibility: NotificationVisibility.private,
       actions: hasLinkedGoal
           ? const [
               AndroidNotificationAction(

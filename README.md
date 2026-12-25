@@ -2,7 +2,7 @@
 
 ## 📥 تحميل التطبيق للأندرويد (رابط مباشر)
 
-👉 **[اضغط هنا لتحميل ملف التثبيت المباشر (ahdafi_v1.5.0.apk - 21 MB)](https://github.com/alkandri/ahdafi-app/raw/main/release/ahdafi_v1.5.0.apk)**
+👉 **[اضغط هنا لتحميل ملف التثبيت المباشر (ahdafi_v1.5.1.apk - 21 MB)](https://github.com/alkandri/ahdafi-app/raw/main/release/ahdafi_v1.5.1.apk)**
 
 تطبيق موبايل شخصي مبني بـ **Flutter** (يعمل على **Android** و **iOS** و **Web**) لمتابعة الأهداف السنوية بواجهة عربية هادئة (RTL) ودائرة بيانية تفاعلية (Pie Chart) مع ظهور جميع المجالات في **شاشة واحدة بدون سكرول**.
 

@@ -5,12 +5,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val widgetChannelName = "com.ahdafi.tracker/home_widget"
+    private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,6 +25,21 @@ class MainActivity : FlutterFragmentActivity() {
                 "updateWidget" -> {
                     AhdafiHomeWidgetProvider.updateAllWidgets(applicationContext)
                     result.success(true)
+                }
+                "setSecureScreen" -> {
+                    try {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        runOnUiThread {
+                            if (enabled) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            }
+                        }
+                        result.success(true)
+                    } catch (_: Throwable) {
+                        result.success(false)
+                    }
                 }
                 "requestPinWidget" -> {
                     try {
@@ -53,10 +70,12 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "openEmail" -> {
                     try {
-                        val email = call.argument<String>("email") ?: "alkandri13@gmail.com"
-                        val subject = call.argument<String>("subject") ?: "تطبيق أهدافي السنوية"
-                        val intent = Intent(Intent.ACTION_SENDTO).apply {
-                            data = Uri.parse("mailto:$email?subject=${Uri.encode(subject)}")
+                        val rawEmail = call.argument<String>("email")?.trim() ?: "alkandri13@gmail.com"
+                        val safeEmail = if (emailRegex.matches(rawEmail)) rawEmail else "alkandri13@gmail.com"
+                        val subject = (call.argument<String>("subject") ?: "تطبيق أهدافي السنوية").take(120)
+                        val mailUri = Uri.fromParts("mailto", safeEmail, null)
+                        val intent = Intent(Intent.ACTION_SENDTO, mailUri).apply {
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         startActivity(intent)

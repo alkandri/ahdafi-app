@@ -13,6 +13,16 @@ class HomeWidgetService {
     } catch (_) {}
   }
 
+  /// Toggles Android FLAG_SECURE so app switcher hides sensitive goal screens when privacy lock is enabled.
+  static Future<void> setSecureScreen(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('setSecureScreen', {
+        'enabled': enabled,
+      });
+    } catch (_) {}
+  }
+
   /// Requests Android launcher to pin the selected widget size ('1x1', '2x1', '4x1', or '4x2')
   /// directly onto the Home Screen.
   static Future<bool> requestPinWidget({String size = '4x2'}) async {

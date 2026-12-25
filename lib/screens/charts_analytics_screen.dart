@@ -43,9 +43,12 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
         widget.db.currentYearPlan,
         capAt100: widget.db.capAt100,
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        showAppSnackBar(context, message: 'تعذر إنشاء ملف PDF: $e');
+        showAppSnackBar(
+          context,
+          message: 'تعذر تصدير ملف التقرير حالياً، يرجى المحاولة مرة أخرى',
+        );
       }
     } finally {
       if (mounted) {

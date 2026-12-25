@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/goal_models.dart';
@@ -11,11 +15,23 @@ import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
 import 'utils/app_snackbar.dart';
+import 'utils/pin_security.dart';
 import 'widgets/confetti_overlay.dart';
 import 'widgets/pie_chart_widget.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kReleaseMode) {
+    ErrorWidget.builder = (_) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'حدث خطأ غير متوقع في العرض — يرجى إعادة فتح الشاشة',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+  }
   runApp(const AhdafiAnnualGoalsApp());
 }
 
@@ -26,16 +42,18 @@ class AhdafiAnnualGoalsApp extends StatefulWidget {
   State<AhdafiAnnualGoalsApp> createState() => _AhdafiAnnualGoalsAppState();
 }
 
-class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
+class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
+    with WidgetsBindingObserver {
   final StorageBackupService _storageService = StorageBackupService();
 
   AppDatabasePayload? _db;
   bool _isLocked = false;
   bool _forceShowOnboarding = false;
-  int _activeTabIndex = 0; // 0 = Home, 1 = Reminders, 2 = Settings
+  int _activeTabIndex = 0; // 0 = Home, 1 = Charts, 2 = Reminders, 3 = Settings
   String? _selectedCategoryId;
   bool _reorderCategoriesMode = false;
   CelebrationEvent? _celebrationEvent;
+  DateTime? _backgroundedAt;
 
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
@@ -43,7 +61,33 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootApp();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final db = _db;
+    if (db == null || !db.biometricLockEnabled) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgroundedAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final bgTime = _backgroundedAt;
+      _backgroundedAt = null;
+      if (bgTime != null &&
+          DateTime.now().difference(bgTime).inSeconds >= 60 &&
+          !_isLocked) {
+        setState(() => _isLocked = true);
+        _attemptBiometricUnlock();
+      }
+    }
   }
 
   Future<void> _bootApp() async {
@@ -56,6 +100,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
       _isLocked = loaded.biometricLockEnabled;
     });
 
+    await HomeWidgetService.setSecureScreen(loaded.biometricLockEnabled);
     if (loaded.biometricLockEnabled) {
       _attemptBiometricUnlock();
     }
@@ -66,6 +111,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     final ok = await NotificationBiometricService.instance
         .authenticateWithBiometrics();
     if (ok && mounted) {
+      await _storageService.savePinLockoutState(
+        failedAttempts: 0,
+        lockoutUntilMs: 0,
+      );
       setState(() => _isLocked = false);
     }
   }
@@ -74,6 +123,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     final db = _db;
     if (db == null) return;
     await _storageService.saveDatabase(db);
+    await HomeWidgetService.setSecureScreen(db.biometricLockEnabled);
     await HomeWidgetService.updateWidget();
     if (syncNotifications) {
       final annualText =
@@ -91,6 +141,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     for (final cat in db.currentYearPlan.categories) {
       for (final goal in cat.goals) {
         if (goal.id == goalId) {
+          if (goal.isPaused) return;
           final prevGoalPct = goal.rawPercentage;
           final prevCatPct = cat.categoryPercentage(capAt100: true);
           final step = goal.isDecimal ? 0.1 : 1.0;
@@ -166,10 +217,20 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
     }
   }
 
+  void _preserveDeviceLockOnRestore(AppDatabasePayload restored) {
+    final existing = _db;
+    if (existing != null && existing.hasPinConfigured) {
+      restored.pinHash = existing.pinHash;
+      restored.pinSalt = existing.pinSalt;
+      restored.biometricLockEnabled = existing.biometricLockEnabled;
+    }
+  }
+
   Future<void> _restoreFromFile() async {
     try {
       final restored = await _storageService.pickAndRestoreBackupFile();
       if (restored == null) return;
+      _preserveDeviceLockOnRestore(restored);
       await _storageService.saveDatabase(restored);
       setState(() {
         _db = restored;
@@ -182,10 +243,15 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         _messengerKey.currentState,
         message: 'تمت استعادة جميع أهدافك وسنواتك بنجاح ✅',
       );
-    } catch (e) {
+    } on FormatException catch (fe) {
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
-        message: 'تعذرت استعادة الملف: $e',
+        message: fe.message,
+      );
+    } catch (_) {
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: 'تعذرت استعادة الملف، تأكد من اختيار نسخة احتياطية صالحة',
       );
     }
   }
@@ -193,6 +259,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
   Future<void> _restoreFromText(String jsonText) async {
     try {
       final restored = _storageService.parseAndValidateBackupJson(jsonText);
+      _preserveDeviceLockOnRestore(restored);
       await _storageService.saveDatabase(restored);
       setState(() {
         _db = restored;
@@ -205,7 +272,12 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
         _messengerKey.currentState,
         message: 'تمت استعادة أهدافك من الكود بنجاح ✅',
       );
-    } catch (e) {
+    } on FormatException catch (fe) {
+      showAppSnackBarWithMessenger(
+        _messengerKey.currentState,
+        message: fe.message,
+      );
+    } catch (_) {
       showAppSnackBarWithMessenger(
         _messengerKey.currentState,
         message: 'كود النسخة الاحتياطية غير صالح',
@@ -274,8 +346,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
           }
 
           if (_isLocked) {
-            return _AppLockScreen(
-              expectedPin: db.pinCode,
+            return AppLockScreen(
+              db: db,
+              storageService: _storageService,
               onUnlockSuccess: () => setState(() => _isLocked = false),
               onRetryBiometric: _attemptBiometricUnlock,
             );
@@ -1152,42 +1225,143 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp> {
   }
 }
 
-class _AppLockScreen extends StatefulWidget {
-  final String expectedPin;
+class AppLockScreen extends StatefulWidget {
+  final AppDatabasePayload db;
+  final StorageBackupService storageService;
   final VoidCallback onUnlockSuccess;
   final VoidCallback onRetryBiometric;
 
-  const _AppLockScreen({
-    required this.expectedPin,
+  const AppLockScreen({
+    super.key,
+    required this.db,
+    required this.storageService,
     required this.onUnlockSuccess,
     required this.onRetryBiometric,
   });
 
   @override
-  State<_AppLockScreen> createState() => _AppLockScreenState();
+  State<AppLockScreen> createState() => _AppLockScreenState();
 }
 
-class _AppLockScreenState extends State<_AppLockScreen> {
+class _AppLockScreenState extends State<AppLockScreen> {
   final TextEditingController _pinCtrl = TextEditingController();
   String? _error;
+  int _failedAttempts = 0;
+  int _lockoutUntilMs = 0;
+  Timer? _countdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPersistedLockout();
+  }
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _pinCtrl.dispose();
     super.dispose();
   }
 
-  void _verifyPin() {
-    if (widget.expectedPin.isEmpty ||
-        _pinCtrl.text.trim() == widget.expectedPin) {
-      widget.onUnlockSuccess();
-    } else {
-      setState(() => _error = 'الرمز غير صحيح');
+  int get _remainingLockoutSeconds {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (_lockoutUntilMs <= nowMs) return 0;
+    return ((_lockoutUntilMs - nowMs) / 1000).ceil();
+  }
+
+  Future<void> _loadPersistedLockout() async {
+    final state = await widget.storageService.loadPinLockoutState();
+    if (!mounted) return;
+    setState(() {
+      _failedAttempts = state.failedAttempts;
+      _lockoutUntilMs = state.lockoutUntilMs;
+    });
+    if (_remainingLockoutSeconds > 0) {
+      _startCountdown();
     }
+  }
+
+  void _startCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_remainingLockoutSeconds <= 0) {
+        t.cancel();
+        setState(() {
+          _error = null;
+        });
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  Future<void> _verifyPin() async {
+    final rem = _remainingLockoutSeconds;
+    if (rem > 0) {
+      setState(() {
+        _error = 'تم قفل المحاولات مؤقتاً — انتظر $rem ثانية';
+      });
+      return;
+    }
+
+    final candidate = _pinCtrl.text.trim();
+    if (widget.db.verifyPin(candidate)) {
+      _countdownTimer?.cancel();
+      await widget.storageService.savePinLockoutState(
+        failedAttempts: 0,
+        lockoutUntilMs: 0,
+      );
+      if (mounted) {
+        widget.onUnlockSuccess();
+      }
+      return;
+    }
+
+    final nextAttempts = _failedAttempts + 1;
+    int nextLockoutMs = 0;
+    String? secEvent = 'PIN_AUTH_FAILED';
+
+    if (nextAttempts >= PinSecurityHelper.maxFailedAttempts) {
+      final tier = (nextAttempts - PinSecurityHelper.maxFailedAttempts)
+          .clamp(0, 4);
+      final waitSecs = PinSecurityHelper.baseLockoutSeconds * (1 << tier);
+      nextLockoutMs =
+          DateTime.now().millisecondsSinceEpoch + (waitSecs * 1000);
+      secEvent = 'PIN_LOCKOUT_TRIGGERED_${waitSecs}S';
+    }
+
+    await widget.storageService.savePinLockoutState(
+      failedAttempts: nextAttempts,
+      lockoutUntilMs: nextLockoutMs,
+      securityEventCode: secEvent,
+    );
+
+    if (!mounted) return;
+    _pinCtrl.clear();
+    setState(() {
+      _failedAttempts = nextAttempts;
+      _lockoutUntilMs = nextLockoutMs;
+      final waitNow = _remainingLockoutSeconds;
+      if (waitNow > 0) {
+        _error =
+            'محاولات خاطئة متكررة — تم قفل الإدخال لمدة $waitNow ثانية';
+        _startCountdown();
+      } else {
+        final left = PinSecurityHelper.maxFailedAttempts - nextAttempts;
+        _error = 'الرمز غير صحيح (متبقي $left محاولات قبل القفل المؤقت)';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final lockedOutSecs = _remainingLockoutSeconds;
+    final isCoolingDown = lockedOutSecs > 0;
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -1219,18 +1393,23 @@ class _AppLockScreenState extends State<_AppLockScreen> {
                       minimumSize: const Size.fromHeight(48),
                     ),
                   ),
-                  if (widget.expectedPin.isNotEmpty) ...[
+                  if (widget.db.hasPinConfigured) ...[
                     const SizedBox(height: 20),
                     TextField(
                       controller: _pinCtrl,
+                      enabled: !isCoolingDown,
                       obscureText: true,
-                      maxLength: 4,
+                      maxLength: 6,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       textAlign: TextAlign.center,
                       onSubmitted: (_) => _verifyPin(),
                       decoration: InputDecoration(
-                        labelText: 'أو أدخل رمز PIN الاحتياطي',
+                        labelText: isCoolingDown
+                            ? 'الإدخال مقفل مؤقتاً ($lockedOutSecs ث)'
+                            : 'أو أدخل رمز PIN الاحتياطي',
                         errorText: _error,
+                        errorMaxLines: 2,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -1238,8 +1417,12 @@ class _AppLockScreenState extends State<_AppLockScreen> {
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton(
-                      onPressed: _verifyPin,
-                      child: const Text('دخول بالرمز'),
+                      onPressed: isCoolingDown ? null : _verifyPin,
+                      child: Text(
+                        isCoolingDown
+                            ? 'انتظر $lockedOutSecs ثانية'
+                            : 'دخول بالرمز',
+                      ),
                     ),
                   ],
                 ],
