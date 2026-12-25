@@ -126,34 +126,36 @@ class InteractiveGoalsPieChart extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: size * 0.21),
+              padding: EdgeInsets.symmetric(horizontal: size * 0.165),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Directionality(
                     textDirection: TextDirection.ltr,
-                    child: Text(
-                      pctText,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: highlightedCat?.color ?? palette.text,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                        fontSize: compact ? 18.5 : 21.5,
-                        height: 1.05,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        pctText,
+                        style: TextStyle(
+                          color: highlightedCat?.color ?? palette.text,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.5,
+                          fontSize: compact ? 18 : 21,
+                          height: 1.05,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitleText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: palette.muted,
-                      fontWeight: FontWeight.w700,
-                      fontSize: compact ? 10.5 : 11.5,
+                      fontWeight: FontWeight.w800,
+                      fontSize: compact ? 9.5 : 10.5,
+                      height: 1.15,
                     ),
                   ),
                 ],

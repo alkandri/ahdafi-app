@@ -73,6 +73,13 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     super.dispose();
   }
 
+  Future<void> _syncScreenSecurity() async {
+    final db = _db;
+    final blockScreenshots =
+        db != null && (_isLocked || db.preventScreenshots);
+    await HomeWidgetService.setSecureScreen(blockScreenshots);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final db = _db;
@@ -87,6 +94,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           DateTime.now().difference(bgTime).inSeconds >= 60 &&
           !_isLocked) {
         setState(() => _isLocked = true);
+        _syncScreenSecurity();
         _attemptBiometricUnlock();
       }
     }
@@ -102,7 +110,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       _isLocked = loaded.biometricLockEnabled;
     });
 
-    await HomeWidgetService.setSecureScreen(loaded.biometricLockEnabled);
+    await _syncScreenSecurity();
     if (loaded.biometricLockEnabled) {
       _attemptBiometricUnlock();
     }
@@ -118,6 +126,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
         lockoutUntilMs: 0,
       );
       setState(() => _isLocked = false);
+      await _syncScreenSecurity();
     }
   }
 
@@ -125,7 +134,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     final db = _db;
     if (db == null) return;
     await _storageService.saveDatabase(db);
-    await HomeWidgetService.setSecureScreen(db.biometricLockEnabled);
+    await _syncScreenSecurity();
     await HomeWidgetService.updateWidget();
     if (syncNotifications) {
       final annualText =
@@ -319,7 +328,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             return AppLockScreen(
               db: db,
               storageService: _storageService,
-              onUnlockSuccess: () => setState(() => _isLocked = false),
+              onUnlockSuccess: () {
+                setState(() => _isLocked = false);
+                _syncScreenSecurity();
+              },
               onRetryBiometric: _attemptBiometricUnlock,
             );
           }
@@ -417,30 +429,37 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                       if (idx == 0) _selectedCategoryId = null;
                     });
                   },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                  child: Padding(
                     padding:
-                        const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: active ? palette.primarySoft : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                        const EdgeInsets.symmetric(vertical: 3, horizontal: 3),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          active ? it.activeIcon : it.icon,
-                          size: 19,
-                          color: active ? palette.primary : palette.muted,
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? palette.primarySoft
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Icon(
+                            active ? it.activeIcon : it.icon,
+                            size: 19,
+                            color: active ? palette.primary : palette.muted,
+                          ),
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
                           child: Text(
                             it.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 11.2,
                               fontWeight:
                                   active ? FontWeight.w900 : FontWeight.w700,
                               color: active ? palette.primary : palette.muted,
@@ -521,46 +540,62 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              _messengerKey.currentState?.clearSnackBars();
-              setState(() => _selectedCategoryId = null);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: palette.surface,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: palette.border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.arrow_back_rounded, size: 17, color: palette.text),
-                  const SizedBox(width: 6),
-                  Text(
-                    'رجوع للرئيسية',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: palette.text,
-                    ),
+                onTap: () {
+                  _messengerKey.currentState?.clearSnackBars();
+                  setState(() => _selectedCategoryId = null);
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: palette.border),
                   ),
-                ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.arrow_back_rounded,
+                          size: 17, color: palette.text),
+                      const SizedBox(width: 6),
+                      Text(
+                        'رجوع للرئيسية',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: palette.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-          TextButton.icon(
-            onPressed: () =>
-                _openCategoryEditorDialog(context, plan, existing: selectedCat),
-            icon: Icon(Icons.edit_outlined, size: 16, color: palette.primary),
-            label: Text(
-              'تعديل / مسح المجال',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: palette.primary,
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () => _openCategoryEditorDialog(context, plan,
+                    existing: selectedCat),
+                icon:
+                    Icon(Icons.edit_outlined, size: 16, color: palette.primary),
+                label: Text(
+                  'تعديل / مسح المجال',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: palette.primary,
+                  ),
+                ),
               ),
             ),
           ),
@@ -586,14 +621,16 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           ),
           const SizedBox(width: 8),
           Flexible(
-            child: Text(
-              'أهدافي السنوية',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w900,
-                color: palette.text,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'أهدافي السنوية',
+                style: TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w900,
+                  color: palette.text,
+                ),
               ),
             ),
           ),
@@ -870,8 +907,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     return LayoutBuilder(
       builder: (ctx, tileConstraints) {
         final h = tileConstraints.maxHeight;
-        final ultraCompact = h < 50;
-        final iconBox = ultraCompact ? 24.0 : 30.0;
+        // When height >= 56px (normal 2-column Bento row), dedicate an entire full-width row to cat.name!
+        final multiRow = h >= 56;
+        final iconBox = multiRow ? 24.0 : 22.0;
 
         return InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -879,8 +917,8 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             padding: EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: ultraCompact ? 5 : 8,
+              horizontal: 10,
+              vertical: multiRow ? 6.5 : 4.5,
             ),
             decoration: BoxDecoration(
               color: palette.surface,
@@ -891,64 +929,127 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               ),
               boxShadow: palette.subtleShadow,
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: iconBox,
-                      height: iconBox,
-                      decoration: BoxDecoration(
-                        color: cat.color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
+            child: multiRow
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            width: iconBox,
+                            height: iconBox,
+                            decoration: BoxDecoration(
+                              color: cat.color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              cat.iconData,
+                              color: cat.color,
+                              size: 14.5,
+                            ),
+                          ),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _formatSmartCategoryPct(pct),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                                color: cat.color,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: Icon(
-                        cat.iconData,
-                        color: cat.color,
-                        size: ultraCompact ? 14.5 : 17,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        cat.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: ultraCompact ? 12 : 12.8,
-                          color: palette.text,
+                      SizedBox(
+                        width: double.infinity,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            cat.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: palette.text,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        _formatSmartCategoryPct(pct),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: ultraCompact ? 12 : 12.8,
-                          color: cat.color,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: barRatio,
+                          minHeight: 4.5,
+                          backgroundColor: palette.surfaceAlt,
+                          valueColor: AlwaysStoppedAnimation<Color>(cat.color),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                if (h >= 38)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: barRatio,
-                      minHeight: ultraCompact ? 4.5 : 5.5,
-                      backgroundColor: palette.surfaceAlt,
-                      valueColor: AlwaysStoppedAnimation<Color>(cat.color),
-                    ),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: iconBox,
+                            height: iconBox,
+                            decoration: BoxDecoration(
+                              color: cat.color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Icon(
+                              cat.iconData,
+                              color: cat.color,
+                              size: 13.5,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                cat.name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.2,
+                                  color: palette.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _formatSmartCategoryPct(pct),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11.8,
+                                color: cat.color,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (h >= 36)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: barRatio,
+                            minHeight: 4,
+                            backgroundColor: palette.surfaceAlt,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(cat.color),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         );
       },
@@ -1034,16 +1135,18 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  activeGoals == 0
-                      ? 'ابدأ بإضافة أهدافك لـ ${plan.year}'
-                      : '$activeGoals هدف نشط • $completedGoals مكتمل 🎉',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w900,
-                    color: palette.text,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    activeGoals == 0
+                        ? 'ابدأ بإضافة أهدافك لـ ${plan.year}'
+                        : '$activeGoals هدف نشط • $completedGoals مكتمل 🎉',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: palette.text,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1065,13 +1168,14 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                       ),
                       onPressed: () =>
                           setState(() => _selectedCategoryId = highlightedCat.id),
-                      child: Text(
-                        'فتح ${highlightedCat.name} ←',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'فتح ${highlightedCat.name} ←',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -1095,10 +1199,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           Expanded(
                             child: Text(
                               '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 11.2,
                                 fontWeight: FontWeight.w800,
                                 color: palette.primary,
                               ),
@@ -1125,10 +1228,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     ),
                     child: Text(
                       'الأعلى إنجازاً: ${topCat.name} (${_formatSmartCategoryPct(topCatPct)})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 11.2,
                         fontWeight: FontWeight.w700,
                         color: palette.text,
                       ),
@@ -1238,26 +1340,39 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'مجالات الحياة ($count)',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
-                    color: palette.muted,
-                  ),
-                ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => _openCategoryEditorDialog(context, plan),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      '+ مجال جديد',
+                      'مجالات الحياة ($count)',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w900,
-                        color: palette.primary,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _openCategoryEditorDialog(context, plan),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        child: Text(
+                          '+ مجال جديد',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                            color: palette.primary,
+                          ),
+                        ),
                       ),
                     ),
                   ),

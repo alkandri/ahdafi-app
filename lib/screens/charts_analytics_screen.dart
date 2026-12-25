@@ -313,8 +313,6 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                                 children: [
                                   Text(
                                     g.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13,
@@ -322,8 +320,6 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                                   ),
                                   Text(
                                     pace ?? '${c.name} • ${g.progressFractionText}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color:
@@ -734,14 +730,15 @@ class _StatusKpiCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: palette.muted,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: palette.muted,
+              ),
             ),
           ),
         ],
@@ -769,20 +766,21 @@ class _ChartTabButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
             color: active ? palette.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: active ? Colors.white : palette.muted,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: active ? Colors.white : palette.muted,
+              ),
             ),
           ),
         ),

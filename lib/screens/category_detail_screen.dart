@@ -1180,9 +1180,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                     top: 3),
                                                 child: Text(
                                                   '📝 ${g.note}',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color: palette.muted,

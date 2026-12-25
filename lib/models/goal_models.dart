@@ -790,6 +790,7 @@ class AppDatabasePayload {
   bool onboardingCompleted;
   bool capAt100;
   bool biometricLockEnabled;
+  bool preventScreenshots;
   String pinHash;
   String pinSalt;
   bool darkMode;
@@ -804,6 +805,7 @@ class AppDatabasePayload {
     this.onboardingCompleted = false,
     this.capAt100 = false,
     this.biometricLockEnabled = false,
+    this.preventScreenshots = false,
     this.pinHash = '',
     this.pinSalt = '',
     this.darkMode = false,
@@ -842,6 +844,7 @@ class AppDatabasePayload {
       onboardingCompleted: false,
       capAt100: false,
       biometricLockEnabled: false,
+      preventScreenshots: false,
       pinHash: '',
       pinSalt: '',
       darkMode: false,
@@ -876,6 +879,7 @@ class AppDatabasePayload {
       'capAt100': capAt100,
       'biometricLockEnabled':
           includeLocalAuthSecrets ? biometricLockEnabled : false,
+      'preventScreenshots': preventScreenshots,
       'darkMode': darkMode,
       'themePreset': themePreset,
       'lastBackupAtIso': lastBackupAtIso,
@@ -948,6 +952,7 @@ class AppDatabasePayload {
       capAt100: json['capAt100'] == true,
       biometricLockEnabled:
           lockRequested && resolvedHash.isNotEmpty && resolvedSalt.isNotEmpty,
+      preventScreenshots: json['preventScreenshots'] == true,
       pinHash: resolvedHash,
       pinSalt: resolvedSalt,
       darkMode: json['darkMode'] is bool ? (json['darkMode'] as bool) : false,

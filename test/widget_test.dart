@@ -316,14 +316,26 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     await StorageBackupService().saveDatabase(db);
+    expect(db.preventScreenshots, isFalse);
+
+    // Simulate a compact 360x640 logical-pixel mobile screen
+    tester.view.physicalSize = const Size(360, 680);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
     await tester.pumpWidget(const AhdafiAnnualGoalsApp());
     await tester.pumpAndSettle();
 
-    // All 7 categories visible on one screen in the 2-column Bento grid
+    // All 7 categories (including long 'المالي والإستثماري') visible completely on one screen
     expect(find.text('مجالات الحياة (7)'), findsOneWidget);
     expect(find.text('الصحي'), findsOneWidget);
+    expect(find.text('المالي والإستثماري'), findsOneWidget);
+    expect(find.text('التطويري الشخصي'), findsOneWidget);
     expect(find.text('الجانب الشرعي'), findsOneWidget);
+    expect(find.text('الإحصائيات'), findsOneWidget);
 
     // Tap Health category Bento card to inspect 3-stage decimal weight strip
     await tester.tap(find.text('الصحي'));

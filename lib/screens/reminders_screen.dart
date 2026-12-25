@@ -170,9 +170,12 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   ...goalsList.map(
                     (entry) => DropdownMenuItem<String?>(
                       value: entry.goal.id,
-                      child: Text(
-                        '${entry.cat.name}: ${entry.goal.title}',
-                        overflow: TextOverflow.ellipsis,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          '${entry.cat.name}: ${entry.goal.title}',
+                        ),
                       ),
                     ),
                   ),

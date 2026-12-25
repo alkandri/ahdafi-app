@@ -176,8 +176,6 @@ class _ConfettiCelebrationOverlayState extends State<ConfettiCelebrationOverlay>
                             const SizedBox(height: 2),
                             Text(
                               event.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.92),
                                 fontSize: 12.5,

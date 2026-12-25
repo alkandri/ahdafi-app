@@ -768,6 +768,22 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               const Divider(height: 1),
               SwitchListTile(
                 title: const Text(
+                  'منع تصوير الشاشة (حماية إضافية)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'مغلق افتراضياً لتتمكن من تصوير شاشتك ومشاركة إنجازك بحرية',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: widget.db.preventScreenshots,
+                onChanged: (val) {
+                  setState(() => widget.db.preventScreenshots = val);
+                  widget.onSettingsChanged();
+                },
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text(
                   'وضع سقف 100% للهدف الواحد',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
@@ -829,7 +845,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    'الإصدار 1.6.0',
+                    'الإصدار 1.6.1',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
