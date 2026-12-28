@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/goal_models.dart';
 import '../services/pdf_report_service.dart';
+import '../services/year_wrapped_service.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
@@ -84,8 +85,11 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = StitchPalette.of(context);
     final plan = widget.db.currentYearPlan;
     final cap = widget.db.capAt100;
+    final timeBalance = plan.computeTimeBalance(capAt100: cap);
+    final streakWeeks = widget.db.computeWeeklyStreak();
 
     int completedCount = 0;
     int onTrackCount = 0;
@@ -117,14 +121,21 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
       });
     final topFocus = focusCandidates.take(3).toList();
 
+    final balanceColor = switch (timeBalance.status) {
+      TimeBalanceStatus.ahead => const Color(0xFF10B981),
+      TimeBalanceStatus.behind => const Color(0xFFF59E0B),
+      _ => palette.primary,
+    };
+
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        // 1. Header Row with Instant PDF Report Export
+        // 1. Header Row with Year Wrapped Image + PDF Report Export
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
+              flex: 5,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -158,24 +169,59 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: _exportingPdf ? null : _exportPdf,
-              icon: _exportingPdf
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.picture_as_pdf_rounded, size: 17),
-              label: Text(
-                tr('تقرير PDF', 'PDF Report'),
-                style:
-                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-              ),
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            Flexible(
+              flex: 6,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () => YearWrappedService.showYearWrappedSheet(
+                        context,
+                        widget.db,
+                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                      label: Text(
+                        tr('حصاد السنة', 'Wrapped'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.tonalIcon(
+                      onPressed: _exportingPdf ? null : _exportPdf,
+                      icon: _exportingPdf
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                      label: Text(
+                        tr('PDF', 'PDF'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -210,6 +256,160 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+
+        // 2.5 Time-Balance Pace & Weekly Streak Card
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: palette.border),
+            boxShadow: palette.subtleShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      tr(
+                        'مؤشر التوازن مع وقت السنة',
+                        'Year Time-Balance Indicator',
+                      ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        color: palette.text,
+                      ),
+                    ),
+                  ),
+                  if (streakWeeks > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        tr(
+                          '🔥 التزام $streakWeeks أسبوع',
+                          '🔥 $streakWeeks wk streak',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFFD97706),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                timeBalance.detailedSummaryText,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: balanceColor,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 92,
+                    child: Text(
+                      tr('مرور السنة', 'Year Elapsed'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: (timeBalance.elapsedYearPct / 100.0)
+                            .clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: palette.surfaceAlt,
+                        valueColor: AlwaysStoppedAnimation<Color>(palette.muted),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 38,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${timeBalance.elapsedYearPct.round()}%',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: palette.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 92,
+                    child: Text(
+                      tr('إنجازك الفعلي', 'Your Progress'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: balanceColor,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: (timeBalance.annualPct / 100.0).clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: palette.surfaceAlt,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(balanceColor),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 38,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${timeBalance.annualPct.round()}%',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: balanceColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
 

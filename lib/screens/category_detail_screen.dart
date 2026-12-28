@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
+import '../utils/goal_templates.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 
@@ -134,6 +135,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     bool showNoteSection = (existingGoal?.note ?? '').trim().isNotEmpty;
     bool showHistorySection = false;
     double previousValBeforeZero = existingGoal?.current ?? 0.0;
+    String selectedUnit = existingGoal?.unit ?? '';
+    final presets =
+        GoalTemplatesCatalog.templatesForCategory(widget.category);
 
     showModalBottomSheet(
       context: context,
@@ -169,6 +173,39 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             });
           }
 
+          void applyPresetTemplate(GoalPresetTemplate tpl) {
+            setSheetState(() {
+              titleCtrl.text = tpl.localizedTitle;
+              isReverse = tpl.isReverse;
+              keepExcelReverse = false;
+              isDecimal = tpl.isDecimal;
+              selectedUnit = tpl.localizedUnit;
+              targetCtrl.text = tpl.isDecimal
+                  ? tpl.target.toStringAsFixed(1)
+                  : tpl.target.round().toString();
+              if (tpl.isReverse) {
+                final stStr = tpl.isDecimal
+                    ? tpl.startValue.toStringAsFixed(1)
+                    : tpl.startValue.round().toString();
+                startValCtrl.text = stStr;
+                currentCtrl.text = stStr;
+              } else {
+                currentCtrl.text = '0';
+              }
+              workingChecklist.clear();
+              final subs = tpl.localizedSubTasks;
+              for (int i = 0; i < subs.length; i++) {
+                workingChecklist.add(
+                  GoalSubTask(
+                    id: 'sub_tpl_${DateTime.now().microsecondsSinceEpoch}_$i',
+                    title: subs[i],
+                  ),
+                );
+              }
+              showChecklistSection = workingChecklist.isNotEmpty;
+            });
+          }
+
           final previewItem = GoalItem(
             id: 'preview',
             title: titleCtrl.text,
@@ -176,7 +213,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             target: parseNum(targetCtrl, 1),
             startValue: parseNum(startValCtrl, 95),
             isDecimal: isDecimal,
-            unit: isReverse ? tr('كجم', 'kg') : (existingGoal?.unit ?? ''),
+            unit: isReverse
+                ? (selectedUnit.isEmpty ? tr('كجم', 'kg') : selectedUnit)
+                : selectedUnit,
             mode: keepExcelReverse
                 ? GoalCalcMode.excelReverse
                 : (isReverse ? GoalCalcMode.reverse : GoalCalcMode.normal),
@@ -257,6 +296,61 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
+
+                  // 1.5 Ready-Made 1-Tap Goal Templates Bar (New Goals)
+                  if (!isEditing && presets.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 14,
+                          color: widget.category.color,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          tr(
+                            'قوالب أهداف جاهزة بضغطة زر:',
+                            '1-Tap Ready Goal Templates:',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: presets.map((tpl) {
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 7),
+                            child: ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: widget.category.color
+                                  .withValues(alpha: 0.10),
+                              side: BorderSide(
+                                color: widget.category.color
+                                    .withValues(alpha: 0.28),
+                              ),
+                              label: Text(
+                                tpl.chipLabel,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                              ),
+                              onPressed: () => applyPresetTemplate(tpl),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
 
                   // 2. Goal Title Input
                   TextField(
@@ -883,7 +977,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                 target: tgt <= 0 ? 1 : tgt,
                                 startValue: stVal,
                                 isDecimal: isDecimal,
-                                unit: isReverse ? tr('كجم', 'kg') : '',
+                                unit: isReverse
+                                    ? (selectedUnit.isEmpty
+                                        ? tr('كجم', 'kg')
+                                        : selectedUnit)
+                                    : selectedUnit,
                                 mode: isReverse
                                     ? GoalCalcMode.reverse
                                     : GoalCalcMode.normal,

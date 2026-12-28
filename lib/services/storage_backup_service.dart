@@ -103,7 +103,7 @@ class StorageBackupService {
 
   /// Exports full multi-year JSON backup file (excluding local PIN hash/salt) and opens system Share sheet.
   Future<void> exportAndShareBackup(AppDatabasePayload db) async {
-    db.lastBackupAtIso = DateTime.now().toIso8601String();
+    db.markBackupSaved();
     await saveDatabase(db);
 
     final jsonStr = db.toPrettyJsonString();

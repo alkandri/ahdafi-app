@@ -1,6 +1,3 @@
-import 'dart:ui' as ui;
-
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,11 +5,11 @@ import '../models/goal_models.dart';
 import '../services/home_widget_service.dart';
 import '../services/pdf_report_service.dart';
 import '../services/storage_backup_service.dart';
+import '../services/year_wrapped_service.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
 import '../utils/pin_security.dart';
 import '../utils/stitch_theme.dart';
-import '../widgets/pie_chart_widget.dart';
 
 class SettingsBackupScreen extends StatefulWidget {
   final AppDatabasePayload db;
@@ -171,7 +168,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               FilledButton.icon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: jsonStr));
-                  widget.db.lastBackupAtIso = DateTime.now().toIso8601String();
+                  widget.db.markBackupSaved();
                   widget.onSettingsChanged();
                   if (ctx.mounted) {
                     Navigator.pop(ctx);
@@ -304,154 +301,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
   }
 
   void _showYearWrappedCardDialog() {
-    final boundaryKey = GlobalKey();
-    bool hideGoalCounts = false;
-    final plan = widget.db.currentYearPlan;
-    final annual = plan.annualPercentage(capAt100: widget.db.capAt100);
-    final sortedCats = [...plan.categories]..sort(
-        (a, b) => b
-            .categoryPercentage(capAt100: widget.db.capAt100)
-            .compareTo(a.categoryPercentage(capAt100: widget.db.capAt100)),
-      );
-    final topCat = sortedCats.isNotEmpty ? sortedCats.first : null;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Dialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RepaintBoundary(
-                    key: boundaryKey,
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            tr(
-                              'حصاد أهدافي السنوية • ${plan.year}',
-                              'Annual Goals Wrapped • ${plan.year}',
-                            ),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Theme(
-                            data: ThemeData.dark(),
-                            child: InteractiveGoalsPieChart(
-                              categories: plan.categories,
-                              year: plan.year,
-                              annualPercentage: annual,
-                              capAt100: widget.db.capAt100,
-                              size: 190,
-                            ),
-                          ),
-                          if (!hideGoalCounts) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              tr(
-                                'الأهداف المكتملة: ${plan.completedGoalsCount} من ${plan.totalGoalsCount}',
-                                'Completed Goals: ${plan.completedGoalsCount} of ${plan.totalGoalsCount}',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                          if (topCat != null) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              tr(
-                                'أعلى مجال إنجازاً: ${topCat.displayName} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
-                                'Top Category: ${topCat.displayName} (${topCat.categoryPercentage(capAt100: widget.db.capAt100).round()}%)',
-                              ),
-                              style: const TextStyle(
-                                color: Color(0xFF14B8A6),
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SwitchListTile(
-                    dense: true,
-                    title: Text(
-                      tr(
-                        'إخفاء عدد الأهداف وعرض النسب فقط',
-                        'Hide goal counts and show percentages only',
-                      ),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    value: hideGoalCounts,
-                    onChanged: (v) =>
-                        setModalState(() => hideGoalCounts = v),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF0D9488),
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () async {
-                            try {
-                              final boundary = boundaryKey.currentContext
-                                      ?.findRenderObject()
-                                  as RenderRepaintBoundary?;
-                              if (boundary == null) return;
-                              final img =
-                                  await boundary.toImage(pixelRatio: 3.0);
-                              final byteData = await img.toByteData(
-                                  format: ui.ImageByteFormat.png);
-                              if (byteData == null) return;
-                              await widget.storageService.shareSummaryCardPng(
-                                byteData.buffer.asUint8List(),
-                                plan.year,
-                              );
-                            } catch (_) {}
-                          },
-                          icon: const Icon(Icons.share_rounded, size: 18),
-                          label: Text(
-                            tr('حفظ / مشاركة كصورة', 'Save / Share Image'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(tr('إغلاق', 'Close')),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    YearWrappedService.showYearWrappedSheet(context, widget.db);
   }
 
   Widget _buildLanguageOptionChip({
@@ -1106,7 +956,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    tr('الإصدار 1.6.2', 'Version 1.6.2'),
+                    tr('الإصدار 1.7.0', 'Version 1.7.0'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

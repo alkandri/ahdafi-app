@@ -14,6 +14,7 @@ import 'screens/settings_backup_screen.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
+import 'services/year_wrapped_service.dart';
 import 'utils/app_snackbar.dart';
 import 'utils/app_strings.dart';
 import 'utils/pin_security.dart';
@@ -786,6 +787,44 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (db.shouldShowMonthlyBackupReminder()) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => _showMonthlyBackupReminderDialog(context, db),
+                      child: Container(
+                        height: 31,
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: Colors.amber.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.shield_outlined,
+                              size: 14.5,
+                              color: Color(0xFFD97706),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              tr('نسخة', 'Backup'),
+                              style: const TextStyle(
+                                fontSize: 10.8,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFD97706),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   if (plan.activeGoalsCount > 0) ...[
                     InkWell(
                       borderRadius: BorderRadius.circular(12),
@@ -1044,6 +1083,13 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
   ) {
     final barRatio = (pct / 100.0).clamp(0.0, 1.0);
     final isHighlighted = _highlightedCategoryId == cat.id;
+    final activeCount = cat.activeGoals.length;
+    final doneCount =
+        cat.activeGoals.where((g) => g.rawPercentage >= 100.0).length;
+    final allDone = activeCount > 0 && doneCount == activeCount;
+    final goalsCountLabel = activeCount == 0
+        ? tr('0 أهداف', '0 goals')
+        : tr('$doneCount/$activeCount مكتمل', '$doneCount/$activeCount done');
 
     return LayoutBuilder(
       builder: (ctx, tileConstraints) {
@@ -1051,6 +1097,36 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
         // When height >= 56px (normal 2-column Bento row), dedicate an entire full-width row to cat.displayName!
         final multiRow = h >= 56;
         final iconBox = multiRow ? 24.0 : 22.0;
+
+        Widget buildProgressWithCountRow({required double barHeight}) {
+          return Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: barRatio,
+                    minHeight: barHeight,
+                    backgroundColor: palette.surfaceAlt,
+                    valueColor: AlwaysStoppedAnimation<Color>(cat.color),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  goalsCountLabel,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: allDone ? const Color(0xFF10B981) : palette.muted,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
 
         return InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -1119,15 +1195,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           ),
                         ),
                       ),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: barRatio,
-                          minHeight: 4.5,
-                          backgroundColor: palette.surfaceAlt,
-                          valueColor: AlwaysStoppedAnimation<Color>(cat.color),
-                        ),
-                      ),
+                      buildProgressWithCountRow(barHeight: 4.5),
                     ],
                   )
                 : Column(
@@ -1178,22 +1246,79 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                           ),
                         ],
                       ),
-                      if (h >= 36)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: LinearProgressIndicator(
-                            value: barRatio,
-                            minHeight: 4,
-                            backgroundColor: palette.surfaceAlt,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(cat.color),
-                          ),
-                        ),
+                      if (h >= 36) buildProgressWithCountRow(barHeight: 4.0),
                     ],
                   ),
           ),
         );
       },
+    );
+  }
+
+  void _showMonthlyBackupReminderDialog(
+    BuildContext context,
+    AppDatabasePayload db,
+  ) {
+    final days = db.daysSinceLastBackup();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.shield_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tr(
+                  'تذكير حماية أهدافك (كل 30 يوم)',
+                  '30-Day Local Backup Reminder',
+                ),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          days != null
+              ? tr(
+                  'مرّ $days يوم على آخر نسخة احتياطية خارجية. لأن بياناتك محفوظة محلياً 100% على جهازك لخصوصيتك، يُنصح بحفظ نسخة احتياطية سريعة حتى لا تضيع أهدافك لو تعطل الهاتف.',
+                  'It has been $days days since your last external backup. Since your data is 100% offline on your phone, save a quick backup file to keep your annual goals safe.',
+                )
+              : tr(
+                  'مرّ أكثر من 30 يوم بدون حفظ نسخة احتياطية خارجية. احفظ نسخة سريعة الآن لحماية أهداف سنتك من الضياع لو تعطل الهاتف.',
+                  'Over 30 days have passed without an external backup. Save a quick backup file now to protect your annual goals.',
+                ),
+          style: const TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() => db.snoozeBackupReminder7Days());
+              _persistAndSync();
+              Navigator.pop(ctx);
+            },
+            child: Text(tr('تذكيري بعد 7 أيام', 'Remind in 7 days')),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _storageService.exportAndShareBackup(db);
+              if (mounted) {
+                setState(() {});
+              }
+            },
+            icon: const Icon(Icons.save_alt_rounded, size: 18),
+            label: Text(tr('حفظ نسخة الآن', 'Backup Now')),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1228,6 +1353,13 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             .where((c) => c.id == _highlightedCategoryId)
             .firstOrNull;
     final closest = _findClosestGoal(plan);
+    final timeBalance = plan.computeTimeBalance(capAt100: db.capAt100);
+    final streakWeeks = db.computeWeeklyStreak();
+    final timeBalanceColor = switch (timeBalance.status) {
+      TimeBalanceStatus.ahead => const Color(0xFF10B981),
+      TimeBalanceStatus.behind => const Color(0xFFD97706),
+      _ => palette.primary,
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
@@ -1267,13 +1399,82 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  tr('ملخص السنة بدون زحمة', 'Annual Overview'),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: palette.muted,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: streakWeeks > 0
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  tr(
+                                    '🔥 التزام $streakWeeks أسبوع',
+                                    '🔥 $streakWeeks wk streak',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                tr('ملخص السنة', 'Annual Overview'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.muted,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () =>
+                          YearWrappedService.showYearWrappedSheet(context, db),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.primarySoft,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 12.5,
+                              color: palette.primary,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              tr('حصاد', 'Wrapped'),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w900,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 3),
                 FittedBox(
@@ -1296,7 +1497,22 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                if (activeGoals > 0) ...[
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      timeBalance.shortBadgeText,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: timeBalanceColor,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
                 if (highlightedCat != null)
                   SizedBox(
                     width: double.infinity,

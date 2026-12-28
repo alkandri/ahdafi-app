@@ -2,8 +2,10 @@ import 'package:ahdafi_app/main.dart';
 import 'package:ahdafi_app/models/goal_models.dart';
 import 'package:ahdafi_app/services/pdf_report_service.dart';
 import 'package:ahdafi_app/services/storage_backup_service.dart';
+import 'package:ahdafi_app/services/year_wrapped_service.dart';
 import 'package:ahdafi_app/utils/app_snackbar.dart';
 import 'package:ahdafi_app/utils/app_strings.dart';
+import 'package:ahdafi_app/utils/goal_templates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -430,6 +432,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('مجالات الحياة (4)'), findsOneWidget);
+    expect(find.text('0/1 مكتمل'), findsOneWidget);
     expect(find.text('EN'), findsOneWidget);
 
     // Tap EN button in top bar
@@ -437,6 +440,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Life Categories (4)'), findsOneWidget);
+    expect(find.text('0/1 done'), findsOneWidget);
     expect(find.text('Health & Fitness'), findsOneWidget);
     expect(find.text('Finance & Investing'), findsOneWidget);
     expect(find.text('Analytics'), findsOneWidget);
@@ -473,6 +477,114 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('هدف وزن عشري (0.1 كجم)'), findsOneWidget);
     expect(find.text('81.4 كجم'), findsOneWidget);
+  });
+
+  testWidgets(
+      'v1.7.0 Features: Time-Balance indicator, Weekly Streak, 30-day Smart Backup Reminder, 1-Tap Templates, and Private Year Wrapped PNG',
+      (WidgetTester tester) async {
+    final refNow = DateTime(2026, 7, 2); // ~50% of 2026 elapsed
+    final bookGoal = GoalItem(
+      id: 'g_books',
+      title: 'قراءة 10 كتب',
+      current: 7,
+      target: 10,
+      unit: 'كتاب',
+      updatedAtIso: DateTime(2026, 7, 1).toIso8601String(),
+      history: [
+        GoalHistoryEntry(
+          id: 'h1',
+          value: 5,
+          delta: 1,
+          timestampIso: DateTime(2026, 6, 17).toIso8601String(), // 2 weeks ago
+        ),
+        GoalHistoryEntry(
+          id: 'h2',
+          value: 6,
+          delta: 1,
+          timestampIso: DateTime(2026, 6, 24).toIso8601String(), // 1 week ago
+        ),
+        GoalHistoryEntry(
+          id: 'h3',
+          value: 7,
+          delta: 1,
+          timestampIso: DateTime(2026, 7, 1).toIso8601String(), // current week
+        ),
+      ],
+    );
+
+    final plan = YearPlan(
+      year: '2026',
+      categories: [
+        GoalCategory(
+          id: 'cat_book',
+          name: 'التطويري الشخصي',
+          iconKey: 'book',
+          colorValue: 0xFF8B5CF6,
+          goals: [bookGoal],
+        ),
+      ],
+    );
+
+    // 1. Time-Balance: 70% achieved vs ~50% year elapsed -> ahead!
+    final tb = plan.computeTimeBalance(capAt100: true, referenceDate: refNow);
+    expect(tb.status, TimeBalanceStatus.ahead);
+    expect(tb.deltaPct, greaterThan(15.0));
+
+    // 2. Weekly Check-in Streak & 30-day Smart Backup Reminder
+    final db = AppDatabasePayload(
+      activeYear: '2026',
+      onboardingCompleted: true,
+      lastBackupAtIso: DateTime(2026, 5, 20).toIso8601String(), // 43 days ago
+      years: [plan],
+    );
+    expect(db.computeWeeklyStreak(now: refNow), 3);
+    expect(db.shouldShowMonthlyBackupReminder(now: refNow), isTrue);
+
+    db.snoozeBackupReminder7Days(now: refNow);
+    expect(db.shouldShowMonthlyBackupReminder(now: refNow), isFalse);
+    expect(
+      db.shouldShowMonthlyBackupReminder(
+        now: refNow.add(const Duration(days: 8)),
+      ),
+      isTrue,
+    );
+
+    db.markBackupSaved(now: refNow.add(const Duration(days: 8)));
+    expect(
+      db.shouldShowMonthlyBackupReminder(
+        now: refNow.add(const Duration(days: 8)),
+      ),
+      isFalse,
+    );
+
+    // 3. Ready-made Goal Templates catalog
+    final bookTemplates =
+        GoalTemplatesCatalog.templatesForCategory(plan.categories.first);
+    expect(bookTemplates, isNotEmpty);
+    expect(bookTemplates.first.target, 12);
+
+    // 4. Private & Detailed Year Wrapped PNG generation (Arabic & English)
+    final pngAr = await tester.runAsync(
+      () => YearWrappedService.buildWrappedPngBytes(
+        db: db,
+        hidePrivateGoalDetails: true,
+        referenceDate: refNow,
+      ),
+    );
+    expect(pngAr, isNotNull);
+    expect(pngAr!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]); // PNG magic bytes
+
+    AppLang.setCode('en');
+    final pngEn = await tester.runAsync(
+      () => YearWrappedService.buildWrappedPngBytes(
+        db: db,
+        hidePrivateGoalDetails: false,
+        style: WrappedCardStyle.royalMidnight,
+        referenceDate: refNow,
+      ),
+    );
+    expect(pngEn, isNotNull);
+    expect(pngEn!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
   });
 }
 

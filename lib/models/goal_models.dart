@@ -639,6 +639,89 @@ class GoalCategory {
   }
 }
 
+enum TimeBalanceStatus {
+  notStarted,
+  ended,
+  ahead,
+  onTrack,
+  behind,
+}
+
+class YearTimeBalance {
+  final TimeBalanceStatus status;
+  final double elapsedYearPct;
+  final double annualPct;
+  final double deltaPct;
+  final String year;
+
+  const YearTimeBalance({
+    required this.status,
+    required this.elapsedYearPct,
+    required this.annualPct,
+    required this.deltaPct,
+    required this.year,
+  });
+
+  String get shortBadgeText {
+    final elapsed = elapsedYearPct.round();
+    final diff = deltaPct.round();
+    switch (status) {
+      case TimeBalanceStatus.notStarted:
+        return tr('⏳ خطة سنة $year جاهزة', '⏳ $year Plan Ready');
+      case TimeBalanceStatus.ended:
+        return tr('🏁 ختام سنة $year', '🏁 $year Completed');
+      case TimeBalanceStatus.ahead:
+        return tr(
+          '🚀 متقدم +$diff% عن وقت السنة (مرّ $elapsed%)',
+          '🚀 Ahead +$diff% vs year ($elapsed% elapsed)',
+        );
+      case TimeBalanceStatus.onTrack:
+        return tr(
+          '✨ متوازن مع وقت السنة (مرّ $elapsed%)',
+          '✨ On track with year ($elapsed% elapsed)',
+        );
+      case TimeBalanceStatus.behind:
+        return tr(
+          '⏱️ مرّ $elapsed% من السنة (متأخر ${diff.abs()}%)',
+          '⏱️ $elapsed% of year elapsed (${diff.abs()}% behind)',
+        );
+    }
+  }
+
+  String get detailedSummaryText {
+    final elapsed = elapsedYearPct.toStringAsFixed(0);
+    final actual = annualPct.toStringAsFixed(1);
+    final diff = deltaPct.abs().round();
+    switch (status) {
+      case TimeBalanceStatus.notStarted:
+        return tr(
+          'سنة $year لم تبدأ بعد • نسبة الإنجاز المبكر $actual%',
+          'Year $year has not started yet • Early progress $actual%',
+        );
+      case TimeBalanceStatus.ended:
+        return tr(
+          'انتهت سنة $year (100% من الوقت) • إنجازك النهائي $actual%',
+          'Year $year has ended (100% elapsed) • Final achievement $actual%',
+        );
+      case TimeBalanceStatus.ahead:
+        return tr(
+          'مرّ $elapsed% من أيام السنة وإنجازك $actual% — متقدم بـ +$diff% 🚀',
+          '$elapsed% of year elapsed vs $actual% achieved — ahead by +$diff% 🚀',
+        );
+      case TimeBalanceStatus.onTrack:
+        return tr(
+          'مرّ $elapsed% من أيام السنة وإنجازك $actual% — خطتك متوازنة تماماً ✨',
+          '$elapsed% of year elapsed vs $actual% achieved — right on track ✨',
+        );
+      case TimeBalanceStatus.behind:
+        return tr(
+          'مرّ $elapsed% من أيام السنة وإنجازك $actual% — متأخر بـ $diff% عن الوقت ⏱️',
+          '$elapsed% of year elapsed vs $actual% achieved — $diff% behind schedule ⏱️',
+        );
+    }
+  }
+}
+
 class YearPlan {
   String year;
   List<GoalCategory> categories;
@@ -657,6 +740,62 @@ class YearPlan {
       (acc, c) => acc + c.categoryPercentage(capAt100: capAt100),
     );
     return sum / activeCats.length;
+  }
+
+  YearTimeBalance computeTimeBalance({
+    required bool capAt100,
+    DateTime? referenceDate,
+  }) {
+    final now = referenceDate ?? DateTime.now();
+    final yr = int.tryParse(year.trim()) ?? now.year;
+    final actual = annualPercentage(capAt100: capAt100);
+
+    if (now.year < yr) {
+      return YearTimeBalance(
+        status: TimeBalanceStatus.notStarted,
+        elapsedYearPct: 0.0,
+        annualPct: actual,
+        deltaPct: actual,
+        year: year,
+      );
+    }
+    if (now.year > yr) {
+      return YearTimeBalance(
+        status: TimeBalanceStatus.ended,
+        elapsedYearPct: 100.0,
+        annualPct: actual,
+        deltaPct: actual - 100.0,
+        year: year,
+      );
+    }
+
+    final startOfYear = DateTime(yr, 1, 1);
+    final startOfNextYear = DateTime(yr + 1, 1, 1);
+    final totalDays = startOfNextYear.difference(startOfYear).inDays.clamp(365, 366);
+    final dayOfYear = (DateTime(now.year, now.month, now.day)
+                .difference(startOfYear)
+                .inDays +
+            1)
+        .clamp(1, totalDays);
+    final elapsed = ((dayOfYear / totalDays) * 100.0).clamp(0.0, 100.0);
+    final delta = actual - elapsed;
+
+    final TimeBalanceStatus status;
+    if (delta >= 3.0) {
+      status = TimeBalanceStatus.ahead;
+    } else if (delta >= -5.0) {
+      status = TimeBalanceStatus.onTrack;
+    } else {
+      status = TimeBalanceStatus.behind;
+    }
+
+    return YearTimeBalance(
+      status: status,
+      elapsedYearPct: elapsed,
+      annualPct: actual,
+      deltaPct: delta,
+      year: year,
+    );
   }
 
   int get totalGoalsCount =>
@@ -822,6 +961,7 @@ class AppDatabasePayload {
   bool darkMode;
   String themePreset;
   String? lastBackupAtIso;
+  String? backupReminderSnoozedUntilIso;
   List<YearPlan> years;
   List<ReminderSchedule> reminders;
 
@@ -838,12 +978,129 @@ class AppDatabasePayload {
     this.darkMode = false,
     this.themePreset = 'emerald',
     this.lastBackupAtIso,
+    this.backupReminderSnoozedUntilIso,
     List<YearPlan>? years,
     List<ReminderSchedule>? reminders,
   })  : years = years ?? [],
         reminders = reminders ?? [];
 
   bool get hasPinConfigured => pinHash.isNotEmpty && pinSalt.isNotEmpty;
+
+  int get totalGoalsAcrossAllYears =>
+      years.fold<int>(0, (sum, y) => sum + y.totalGoalsCount);
+
+  void markBackupSaved({DateTime? now}) {
+    final ts = (now ?? DateTime.now()).toIso8601String();
+    lastBackupAtIso = ts;
+    backupReminderSnoozedUntilIso = null;
+  }
+
+  void snoozeBackupReminder7Days({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    backupReminderSnoozedUntilIso =
+        ref.add(const Duration(days: 7)).toIso8601String();
+  }
+
+  int? daysSinceLastBackup({DateTime? now}) {
+    if (lastBackupAtIso == null || lastBackupAtIso!.isEmpty) return null;
+    final dt = DateTime.tryParse(lastBackupAtIso!);
+    if (dt == null) return null;
+    final diff = (now ?? DateTime.now()).difference(dt).inDays;
+    return diff < 0 ? 0 : diff;
+  }
+
+  /// Returns true when the user has goals and 30+ days have elapsed without an external backup (unless snoozed).
+  bool shouldShowMonthlyBackupReminder({DateTime? now}) {
+    if (totalGoalsAcrossAllYears == 0) return false;
+    final ref = now ?? DateTime.now();
+
+    if (backupReminderSnoozedUntilIso != null &&
+        backupReminderSnoozedUntilIso!.isNotEmpty) {
+      final snoozedUntil = DateTime.tryParse(backupReminderSnoozedUntilIso!);
+      if (snoozedUntil != null && ref.isBefore(snoozedUntil)) {
+        return false;
+      }
+    }
+
+    final daysSince = daysSinceLastBackup(now: ref);
+    if (daysSince != null) {
+      return daysSince >= 30;
+    }
+
+    // Never backed up yet: check if oldest goal activity is >= 30 days old
+    DateTime? earliestActivity;
+    for (final y in years) {
+      for (final c in y.categories) {
+        for (final g in c.goals) {
+          final u = DateTime.tryParse(g.updatedAtIso);
+          if (u != null &&
+              (earliestActivity == null || u.isBefore(earliestActivity))) {
+            earliestActivity = u;
+          }
+          for (final h in g.history) {
+            final hd = DateTime.tryParse(h.timestampIso);
+            if (hd != null &&
+                (earliestActivity == null || hd.isBefore(earliestActivity))) {
+              earliestActivity = hd;
+            }
+          }
+        }
+      }
+    }
+    if (earliestActivity == null) return false;
+    return ref.difference(earliestActivity).inDays >= 30;
+  }
+
+  static int _mondayWeekIndex(DateTime dt) {
+    final anchorMonday = DateTime.utc(2020, 1, 6);
+    final dayUtc = DateTime.utc(dt.year, dt.month, dt.day);
+    return dayUtc.difference(anchorMonday).inDays ~/ 7;
+  }
+
+  /// Computes consecutive weekly check-in streak (🔥) across all goal updates.
+  int computeWeeklyStreak({DateTime? now}) {
+    final activeWeeks = <int>{};
+    for (final y in years) {
+      for (final c in y.categories) {
+        for (final g in c.goals) {
+          for (final h in g.history) {
+            final dt = DateTime.tryParse(h.timestampIso);
+            if (dt != null) {
+              activeWeeks.add(_mondayWeekIndex(dt));
+            }
+          }
+          final hasProgress = g.history.isNotEmpty ||
+              (g.mode == GoalCalcMode.normal && g.current > 0) ||
+              (g.mode != GoalCalcMode.normal && g.current != g.startValue) ||
+              g.checklist.any((s) => s.done);
+          if (hasProgress) {
+            final u = DateTime.tryParse(g.updatedAtIso);
+            if (u != null) {
+              activeWeeks.add(_mondayWeekIndex(u));
+            }
+          }
+        }
+      }
+    }
+
+    if (activeWeeks.isEmpty) return 0;
+    final currentWeek = _mondayWeekIndex(now ?? DateTime.now());
+    int cursor;
+    if (activeWeeks.contains(currentWeek)) {
+      cursor = currentWeek;
+    } else if (activeWeeks.contains(currentWeek - 1)) {
+      cursor = currentWeek - 1;
+    } else {
+      return 0;
+    }
+
+    int streak = 0;
+    while (activeWeeks.contains(cursor)) {
+      streak++;
+      cursor--;
+    }
+    return streak;
+  }
 
   /// Hashes and stores a new PIN using salted PBKDF2-HMAC-SHA256 (never storing plaintext).
   void setPin(String rawPin) {
@@ -878,6 +1135,7 @@ class AppDatabasePayload {
       darkMode: false,
       themePreset: 'emerald',
       lastBackupAtIso: null,
+      backupReminderSnoozedUntilIso: null,
       years: [YearPlan(year: currentYr, categories: [])],
       reminders: [],
     );
@@ -912,6 +1170,7 @@ class AppDatabasePayload {
       'darkMode': darkMode,
       'themePreset': themePreset,
       'lastBackupAtIso': lastBackupAtIso,
+      'backupReminderSnoozedUntilIso': backupReminderSnoozedUntilIso,
       'years': years.map((y) => y.toJson()).toList(),
       'reminders': reminders.map((r) => r.toJson()).toList(),
     };
@@ -991,6 +1250,8 @@ class AppDatabasePayload {
       darkMode: json['darkMode'] is bool ? (json['darkMode'] as bool) : false,
       themePreset: validPreset,
       lastBackupAtIso: json['lastBackupAtIso']?.toString(),
+      backupReminderSnoozedUntilIso:
+          json['backupReminderSnoozedUntilIso']?.toString(),
       years: parsedYears,
       reminders: parsedReminders,
     );
