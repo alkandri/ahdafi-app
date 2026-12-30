@@ -63,14 +63,18 @@ object WatchTileRenderer {
         return bmp
     }
 
-    fun renderAnnualRingTilePng(snapshot: WatchSnapshot, sizePx: Int = 384): ByteArray {
+    const val TILE_IMG_PX = 280
+
+    fun renderAnnualRingTileRgb565(snapshot: WatchSnapshot, sizePx: Int = TILE_IMG_PX): ByteArray {
+        val scale = sizePx / 384f
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        drawDialBackground(canvas, sizePx)
+        canvas.scale(scale, scale)
+        drawDialBackground(canvas, 384)
 
         val strokeW = 24f
         val pad = 26f
-        val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
+        val oval = RectF(pad, pad, 384f - pad, 384f - pad)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -80,7 +84,7 @@ object WatchTileRenderer {
         canvas.drawArc(oval, 0f, 360f, false, trackPaint)
         drawCategoryArcs(canvas, oval, strokeW, snapshot.categories)
 
-        val cx = sizePx / 2f
+        val cx = 192f
         val titleStr = if (snapshot.isEn) "Ahdafi ${snapshot.year}" else "أهدافي ${snapshot.year}"
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#38BDF8")
@@ -132,7 +136,6 @@ object WatchTileRenderer {
             canvas.drawText(badgeText, cx, 250f, badgePaint)
         }
 
-        // Bottom CTA pill
         val btnRect = RectF(cx - 72f, 272f, cx + 72f, 308f)
         val btnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#38BDF8")
@@ -149,15 +152,17 @@ object WatchTileRenderer {
         val cta = if (snapshot.isEn) "Open Goals →" else "فتح الأهداف ←"
         canvas.drawText(cta, cx, 296f, btnTxtPaint)
 
-        return bitmapToPng(bmp)
+        return bitmapToRgb565Bytes(bmp)
     }
 
-    fun renderTopCategoriesTilePng(snapshot: WatchSnapshot, sizePx: Int = 384): ByteArray {
+    fun renderTopCategoriesTileRgb565(snapshot: WatchSnapshot, sizePx: Int = TILE_IMG_PX): ByteArray {
+        val scale = sizePx / 384f
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        drawDialBackground(canvas, sizePx)
+        canvas.scale(scale, scale)
+        drawDialBackground(canvas, 384)
 
-        val cx = sizePx / 2f
+        val cx = 192f
         val hdr = if (snapshot.isEn) {
             "Top Categories • ${formatCleanPct(snapshot.annualPct, forceInt = true)}"
         } else {
@@ -181,7 +186,7 @@ object WatchTileRenderer {
             }
             val msg = if (snapshot.isEn) "Tap to sync categories" else "اضغط لمزامنة مجالاتك"
             canvas.drawText(msg, cx, cx, emptyPaint)
-            return bitmapToPng(bmp)
+            return bitmapToRgb565Bytes(bmp)
         }
 
         val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -252,7 +257,7 @@ object WatchTileRenderer {
         val foot = if (snapshot.isEn) "Tap any category" else "اضغط أي مجال للتحديث"
         canvas.drawText(foot, cx, 342f, footPaint)
 
-        return bitmapToPng(bmp)
+        return bitmapToRgb565Bytes(bmp)
     }
 
     private fun drawDialBackground(canvas: Canvas, sizePx: Int) {
@@ -293,7 +298,6 @@ object WatchTileRenderer {
         for (i in categories.indices) {
             val cat = categories[i]
             val startDeg = -90f + i * fullSlot + gap / 2f
-            // Subtle tinted slot track per category
             slicePaint.color = Color.argb(
                 45,
                 Color.red(cat.color),
@@ -310,9 +314,10 @@ object WatchTileRenderer {
         }
     }
 
-    private fun bitmapToPng(bmp: Bitmap): ByteArray {
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-        return out.toByteArray()
+    private fun bitmapToRgb565Bytes(argbBmp: Bitmap): ByteArray {
+        val rgb565 = argbBmp.copy(Bitmap.Config.RGB_565, false)
+        val buf = java.nio.ByteBuffer.allocate(rgb565.byteCount)
+        rgb565.copyPixelsToBuffer(buf)
+        return buf.array()
     }
 }

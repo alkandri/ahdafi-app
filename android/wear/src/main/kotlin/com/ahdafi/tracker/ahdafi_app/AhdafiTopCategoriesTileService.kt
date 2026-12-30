@@ -121,15 +121,16 @@ class AhdafiTopCategoriesTileService : TileService() {
         requestParams: RequestBuilders.ResourcesRequest
     ): ListenableFuture<ResourceBuilders.Resources> {
         val snap = WearStore.loadSnapshot(applicationContext)
-        val pngBytes = WatchTileRenderer.renderTopCategoriesTilePng(snap, 384)
+        val px = WatchTileRenderer.TILE_IMG_PX
+        val rgbBytes = WatchTileRenderer.renderTopCategoriesTileRgb565(snap, px)
 
         val imgRes = ResourceBuilders.ImageResource.Builder()
             .setInlineResource(
                 ResourceBuilders.InlineImageResource.Builder()
-                    .setData(pngBytes)
-                    .setWidthPx(384)
-                    .setHeightPx(384)
-                    .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED)
+                    .setData(rgbBytes)
+                    .setWidthPx(px)
+                    .setHeightPx(px)
+                    .setFormat(ResourceBuilders.IMAGE_FORMAT_RGB_565)
                     .build()
             )
             .build()

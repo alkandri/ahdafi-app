@@ -27,9 +27,9 @@ android {
         applicationId = "com.ahdafi.tracker.ahdafi_app"
         minSdk = 30
         targetSdk = 35
-        // Distinct Wear OS versionCode (20000 + phone versionCode 17) for Google Play multi-form-factor
-        versionCode = 20017
-        versionName = "2.0.0"
+        // Distinct Wear OS versionCode (24001 < Phone 25000, > old 20017) for Google Play multi-form-factor
+        versionCode = 24001
+        versionName = "2.0.1"
     }
 
     compileOptions {

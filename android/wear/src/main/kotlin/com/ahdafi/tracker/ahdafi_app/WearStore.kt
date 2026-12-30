@@ -160,17 +160,18 @@ object WearStore {
         val appCtx = context.applicationContext
         try {
             // 1. Pull latest DataItem from Wearable DataClient cache immediately
-            val uri = Uri.parse("wear://*$PATH_SNAPSHOT_DATA")
-            Wearable.getDataClient(appCtx).getDataItems(uri)
+            Wearable.getDataClient(appCtx).dataItems
                 .addOnSuccessListener { buffer ->
                     var found = false
                     try {
                         for (item in buffer) {
-                            val map = DataMapItem.fromDataItem(item).dataMap
-                            val payload = map.getString("payload")
-                            if (!payload.isNullOrBlank()) {
-                                saveSnapshotJson(appCtx, payload)
-                                found = true
+                            if (item.uri.path == PATH_SNAPSHOT_DATA) {
+                                val map = DataMapItem.fromDataItem(item).dataMap
+                                val payload = map.getString("payload")
+                                if (!payload.isNullOrBlank()) {
+                                    saveSnapshotJson(appCtx, payload)
+                                    found = true
+                                }
                             }
                         }
                     } finally {
