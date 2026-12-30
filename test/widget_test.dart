@@ -351,7 +351,7 @@ void main() {
 
     expect(find.text('هدف وزن عشري (0.1 كجم)'), findsOneWidget);
     expect(find.text('البداية'), findsOneWidget);
-    expect(find.text('الحالي'), findsOneWidget);
+    expect(find.text('الحالي ✎'), findsOneWidget);
     expect(find.text('المطلوب'), findsOneWidget);
     expect(find.text('81.4 كجم'), findsOneWidget);
 
@@ -361,7 +361,7 @@ void main() {
   });
 
   testWidgets(
-      'Bilingual v1.6.2: User can switch live between Arabic (RTL) and English (LTR) in Onboarding, Home Top Bar, and Settings with full persistence',
+      'Bilingual v1.6.2: User can switch live between Arabic (RTL) and English (LTR) in Onboarding and Settings with full persistence',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -394,7 +394,7 @@ void main() {
     expect(find.text('Health & Fitness'), findsOneWidget);
     expect(find.text('Finance & Investing'), findsOneWidget);
 
-    // 2. Verify Main Home 1-tap toggle (EN <-> عربي), category detail, persistence, & English PDF
+    // 2. Verify language toggle in Settings, category detail, persistence, & English PDF
     final cats = CategoryIconCatalog.presets.take(4).map((p) {
       return GoalCategory(
         id: 'cat_${p.iconKey}',
@@ -434,10 +434,17 @@ void main() {
 
     expect(find.text('مجالات الحياة (4)'), findsOneWidget);
     expect(find.text('0/1 مكتمل'), findsOneWidget);
-    expect(find.text('EN'), findsOneWidget);
+    // Home Top Bar is decluttered (no EN button on Home)
+    expect(find.text('EN'), findsNothing);
 
-    // Tap EN button in top bar
-    await tester.tap(find.text('EN'));
+    // Open Settings tab and tap English button
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').first);
+    await tester.pumpAndSettle();
+
+    // Return to Home tab
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
 
     expect(find.text('Life Categories (4)'), findsOneWidget);
@@ -469,12 +476,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Decimal Weight Goal (0.1 kg)'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
-    expect(find.text('Current'), findsOneWidget);
+    expect(find.text('Current ✎'), findsOneWidget);
     expect(find.text('Target'), findsOneWidget);
     expect(find.text('81.4 kg'), findsOneWidget);
 
-    // Switch back to Arabic via top bar 'عربي' pill
-    await tester.tap(find.text('عربي'));
+    // Switch back to Arabic via Settings tab -> return to Home -> open category
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('العربية').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الصحي'));
     await tester.pumpAndSettle();
     expect(find.text('هدف وزن عشري (0.1 كجم)'), findsOneWidget);
     expect(find.text('81.4 كجم'), findsOneWidget);
@@ -745,12 +758,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('تحديث سريع: المالي والإستثماري'), findsOneWidget);
-    expect(find.text('2 / 4 كتاب'), findsOneWidget);
+    expect(find.text('2 / 4 كتاب ✎'), findsOneWidget);
 
     // Tap +1 on the last goal inside Quick Peek
     await tester.tap(find.text('+1').last);
     await tester.pumpAndSettle();
-    expect(find.text('3 / 4 كتاب'), findsOneWidget);
+    expect(find.text('3 / 4 كتاب ✎'), findsOneWidget);
 
     // Close Quick Peek sheet
     await tester.tap(find.byIcon(Icons.close_rounded));
@@ -799,6 +812,167 @@ void main() {
     await tester.tap(find.text('تراجع'));
     await tester.pumpAndSettle();
     expect(find.text('تنمية المحفظة'), findsOneWidget);
+  });
+
+  testWidgets(
+      'v1.9.0 Option 3 Decluttered Home & Smart Suite: Year-scoped streak, smart 0% hero state, Instant Goal Search, Tap-to-Type, Monthly Checkpoint, and History Journal Notes',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final refDec2026 = DateTime(2026, 12, 30);
+    final plan2026 = YearPlan(
+      year: '2026',
+      categories: [
+        GoalCategory(
+          id: 'c_26',
+          name: 'الصحي',
+          iconKey: 'heart',
+          colorValue: 0xFF10B981,
+          goals: [
+            GoalItem(
+              id: 'g_26',
+              title: 'مشي يومي',
+              current: 10,
+              target: 12,
+              history: [
+                GoalHistoryEntry(
+                  id: 'h26_1',
+                  value: 9,
+                  delta: 1,
+                  timestampIso: DateTime(2026, 12, 22).toIso8601String(),
+                ),
+                GoalHistoryEntry(
+                  id: 'h26_2',
+                  value: 10,
+                  delta: 1,
+                  timestampIso: DateTime(2026, 12, 29).toIso8601String(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final invGoal27 = GoalItem(
+      id: 'g_inv_27',
+      title: 'ادخار استثماري 2027',
+      current: 0,
+      target: 5000,
+      unit: 'د.ك',
+    );
+    final bookGoal27 = GoalItem(
+      id: 'g_book_27',
+      title: 'قراءة 12 كتاب',
+      current: 0,
+      target: 12,
+      unit: 'كتاب',
+    );
+
+    final plan2027 = YearPlan(
+      year: '2027',
+      categories: [
+        GoalCategory(
+          id: 'cat_fin_27',
+          name: 'المالي والإستثماري',
+          iconKey: 'wallet',
+          colorValue: 0xFF10B981,
+          goals: [invGoal27],
+        ),
+        GoalCategory(
+          id: 'cat_dev_27',
+          name: 'التطويري الشخصي',
+          iconKey: 'book',
+          colorValue: 0xFF8B5CF6,
+          goals: [bookGoal27],
+        ),
+      ],
+    );
+
+    // 1. Year-scoped streak: 2026 has a 2-week streak, untouched 2027 has 0!
+    expect(plan2026.computeWeeklyStreak(now: refDec2026), 2);
+    expect(plan2027.computeWeeklyStreak(now: refDec2026), 0);
+    // Monthly milestone checkpoint for upcoming 2027 plan
+    expect(bookGoal27.smartRequiredPaceArabic('2027'), contains('محطة يناير'));
+
+    final db = AppDatabasePayload(
+      activeYear: '2027',
+      onboardingCompleted: true,
+      themePreset: 'royal',
+      darkMode: true,
+      years: [plan2026, plan2027],
+    );
+    expect(db.computeWeeklyStreak(now: refDec2026), 0);
+
+    SharedPreferences.setMockInitialValues({});
+    await StorageBackupService().saveDatabase(db);
+
+    await tester.pumpWidget(
+      const AhdafiAnnualGoalsApp(key: ValueKey('v190_option3_app')),
+    );
+    await tester.pumpAndSettle();
+
+    // 2. Option 3 Decluttered Home: clean 0-state headline (no 🎉, no 0% Top Category, no leaked streak)
+    expect(find.text('0 من 2 هدف مكتمل'), findsOneWidget);
+    expect(find.textContaining('الأعلى إنجازاً'), findsNothing);
+    expect(find.textContaining('🔥'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home_reorder_categories_btn')),
+      findsOneWidget,
+    );
+
+    // 3. Instant Goal Search (🔍 in Home Top Bar)
+    await tester.tap(find.byKey(const ValueKey('topbar_goal_search')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('goal_search_sheet')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('goal_search_input')),
+      'استثماري',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('ادخار استثماري 2027'), findsOneWidget);
+    expect(find.text('قراءة 12 كتاب'), findsNothing);
+
+    // Tap searched goal card -> closes search sheet and opens Finance category
+    await tester.tap(find.text('ادخار استثماري 2027'));
+    await tester.pumpAndSettle();
+
+    // 4. Tap-to-Type Quick Value Dialog + History Journal Note
+    final tapPill = find.byKey(const ValueKey('goal_tap_val_g_inv_27'));
+    expect(tapPill, findsOneWidget);
+    await tester.tap(tapPill);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('quick_val_input')),
+      '1250',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick_val_note_input')),
+      'إيداع مكافأة نهاية العام',
+    );
+    await tester.tap(find.byKey(const ValueKey('quick_val_save_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1250 / 5000 د.ك'), findsOneWidget);
+    expect(find.text('📌 إيداع مكافأة نهاية العام'), findsOneWidget);
+
+    // Verify note & value persisted in local storage JSON
+    final persisted = await StorageBackupService().loadDatabase();
+    final savedGoal = persisted.years
+        .firstWhere((y) => y.year == '2027')
+        .categories
+        .first
+        .goals
+        .first;
+    expect(savedGoal.current, 1250.0);
+    expect(savedGoal.history.last.note, 'إيداع مكافأة نهاية العام');
   });
 }
 

@@ -400,12 +400,14 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 children: [
                   Icon(Icons.language_rounded, color: palette.primary, size: 20),
                   const SizedBox(width: 8),
-                  Text(
-                    tr('لغة التطبيق / App Language', 'App Language / لغة التطبيق'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                      color: palette.text,
+                  Expanded(
+                    child: Text(
+                      tr('لغة التطبيق / App Language', 'App Language / لغة التطبيق'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        color: palette.text,
+                      ),
                     ),
                   ),
                 ],
@@ -547,12 +549,11 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
         const SizedBox(height: 14),
 
         // 2. YEARS, EXCEL EXPORT & YEAR WRAPPED CARD
-        Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.32),
-            borderRadius: BorderRadius.circular(22),
-          ),
+        Material(
+          color: theme.colorScheme.surfaceContainerHighest
+              .withValues(alpha: 0.32),
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               if (widget.onOpenQuickReview != null) ...[
@@ -827,178 +828,183 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
         // 3. PRIVACY, CALCULATION & DISPLAY PREFERENCES
         Container(
           decoration: BoxDecoration(
-            color: StitchPalette.of(context).surface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: StitchPalette.of(context).border),
             boxShadow: StitchPalette.of(context).subtleShadow,
           ),
-          child: Column(
-            children: [
-              SwitchListTile(
-                title: Text(
-                  tr(
-                    'قفل التطبيق بالبصمة / FaceID',
-                    'App Biometric / FaceID Lock',
+          child: Material(
+            color: StitchPalette.of(context).surface,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: Text(
+                    tr(
+                      'قفل التطبيق بالبصمة / FaceID',
+                      'App Biometric / FaceID Lock',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
                   ),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  tr(
-                    'حماية خصوصية أهدافك الشخصية والمالية',
-                    'Protect your personal and financial goals locally',
+                  subtitle: Text(
+                    tr(
+                      'حماية خصوصية أهدافك الشخصية والمالية',
+                      'Protect your personal and financial goals locally',
+                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                value: widget.db.biometricLockEnabled,
-                onChanged: (val) {
-                  if (val) {
-                    _showPinSetupDialog();
-                  } else {
-                    setState(() => widget.db.biometricLockEnabled = false);
-                    widget.onSettingsChanged();
-                  }
-                },
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: Text(
-                  tr(
-                    'منع تصوير الشاشة (حماية إضافية)',
-                    'Block Screenshots (Extra Privacy)',
-                  ),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  tr(
-                    'مغلق افتراضياً لتتمكن من تصوير شاشتك ومشاركة إنجازك بحرية',
-                    'Off by default so you can freely take screenshots when unlocked',
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                value: widget.db.preventScreenshots,
-                onChanged: (val) {
-                  setState(() => widget.db.preventScreenshots = val);
-                  widget.onSettingsChanged();
-                },
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: Text(
-                  tr(
-                    'إخفاء الأرقام والمبالغ الخاصة',
-                    'Hide Private Amounts & Weights',
-                  ),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  tr(
-                    'يخفي المبالغ والأوزان والملاحظات (••••) ويبقي النسب المئوية ظاهرة',
-                    'Masks raw money, weights, and notes (••••) while keeping % visible',
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                value: widget.db.privacyHideNumbers,
-                onChanged: (val) {
-                  HapticFeedback.lightImpact();
-                  setState(() => widget.db.privacyHideNumbers = val);
-                  widget.onSettingsChanged();
-                },
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: Text(
-                  tr(
-                    'وضع سقف 100% للهدف الواحد',
-                    'Cap Individual Goal at 100%',
-                  ),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  tr(
-                    'حتى لا يغطي الفائض (+100%) في مجال على نقص مجال آخر',
-                    'Prevents overachievement (>100%) in one goal from masking lag in others',
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                value: widget.db.capAt100,
-                onChanged: (val) {
-                  setState(() => widget.db.capAt100 = val);
-                  widget.onSettingsChanged();
-                },
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: Text(
-                  tr('المظهر الداكن (Dark Mode)', 'Dark Mode'),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
-                ),
-                value: widget.db.darkMode,
-                onChanged: (val) {
-                  setState(() => widget.db.darkMode = val);
-                  widget.onSettingsChanged();
-                },
-              ),
-              if (widget.onOpenMottoEditor != null) ...[
-                const Divider(height: 1),
-                Builder(
-                  builder: (_) {
-                    final plan = widget.db.currentYearPlan;
-                    final motto = SmartMottoGenerator.resolveActiveMotto(plan);
-                    final sub = plan.mottoDisabled
-                        ? tr(
-                            'مخفي حالياً — اضغط لتفعيله أو اختيار شعار مقترح من أهدافك',
-                            'Currently hidden — tap to enable or pick a goal-based motto',
-                          )
-                        : (motto.isNotEmpty
-                            ? '❝ $motto ❞'
-                            : tr(
-                                'يُقترح تلقائياً من أهدافك — اضغط للتخصيص أو الإخفاء',
-                                'Auto-suggested from your goals — tap to customize or hide',
-                              ));
-                    return ListTile(
-                      leading: Icon(
-                        Icons.auto_awesome_rounded,
-                        color: StitchPalette.of(context).primary,
-                      ),
-                      title: Text(
-                        tr(
-                          'شعار / نية السنة الذكي (${plan.year})',
-                          'Smart Annual Motto (${plan.year})',
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      subtitle: Text(
-                        sub,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: const Icon(Icons.edit_outlined, size: 18),
-                      onTap: widget.onOpenMottoEditor,
-                    );
+                  value: widget.db.biometricLockEnabled,
+                  onChanged: (val) {
+                    if (val) {
+                      _showPinSetupDialog();
+                    } else {
+                      setState(() => widget.db.biometricLockEnabled = false);
+                      widget.onSettingsChanged();
+                    }
                   },
                 ),
-              ],
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.help_outline_rounded),
-                title: Text(
-                  tr(
-                    'إعادة عرض معالج البداية (خطوة بخطوة)',
-                    'Reopen Step-by-Step Setup Guide',
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(
+                    tr(
+                      'منع تصوير الشاشة (حماية إضافية)',
+                      'Block Screenshots (Extra Privacy)',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
                   ),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 13),
+                  subtitle: Text(
+                    tr(
+                      'مغلق افتراضياً لتتمكن من تصوير شاشتك ومشاركة إنجازك بحرية',
+                      'Off by default so you can freely take screenshots when unlocked',
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: widget.db.preventScreenshots,
+                  onChanged: (val) {
+                    setState(() => widget.db.preventScreenshots = val);
+                    widget.onSettingsChanged();
+                  },
                 ),
-                onTap: widget.onReopenOnboardingGuide,
-              ),
-            ],
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(
+                    tr(
+                      'إخفاء الأرقام والمبالغ الخاصة',
+                      'Hide Private Amounts & Weights',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  subtitle: Text(
+                    tr(
+                      'يخفي المبالغ والأوزان والملاحظات (••••) ويبقي النسب المئوية ظاهرة',
+                      'Masks raw money, weights, and notes (••••) while keeping % visible',
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: widget.db.privacyHideNumbers,
+                  onChanged: (val) {
+                    HapticFeedback.lightImpact();
+                    setState(() => widget.db.privacyHideNumbers = val);
+                    widget.onSettingsChanged();
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(
+                    tr(
+                      'وضع سقف 100% للهدف الواحد',
+                      'Cap Individual Goal at 100%',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  subtitle: Text(
+                    tr(
+                      'حتى لا يغطي الفائض (+100%) في مجال على نقص مجال آخر',
+                      'Prevents overachievement (>100%) in one goal from masking lag in others',
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: widget.db.capAt100,
+                  onChanged: (val) {
+                    setState(() => widget.db.capAt100 = val);
+                    widget.onSettingsChanged();
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(
+                    tr('المظهر الداكن (Dark Mode)', 'Dark Mode'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  value: widget.db.darkMode,
+                  onChanged: (val) {
+                    setState(() => widget.db.darkMode = val);
+                    widget.onSettingsChanged();
+                  },
+                ),
+                if (widget.onOpenMottoEditor != null) ...[
+                  const Divider(height: 1),
+                  Builder(
+                    builder: (_) {
+                      final plan = widget.db.currentYearPlan;
+                      final motto =
+                          SmartMottoGenerator.resolveActiveMotto(plan);
+                      final sub = plan.mottoDisabled
+                          ? tr(
+                              'مخفي حالياً — اضغط لتفعيله أو اختيار شعار مقترح من أهدافك',
+                              'Currently hidden — tap to enable or pick a goal-based motto',
+                            )
+                          : (motto.isNotEmpty
+                              ? '❝ $motto ❞'
+                              : tr(
+                                  'يُقترح تلقائياً من أهدافك — اضغط للتخصيص أو الإخفاء',
+                                  'Auto-suggested from your goals — tap to customize or hide',
+                                ));
+                      return ListTile(
+                        leading: Icon(
+                          Icons.auto_awesome_rounded,
+                          color: StitchPalette.of(context).primary,
+                        ),
+                        title: Text(
+                          tr(
+                            'شعار / نية السنة الذكي (${plan.year})',
+                            'Smart Annual Motto (${plan.year})',
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        subtitle: Text(
+                          sub,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.edit_outlined, size: 18),
+                        onTap: widget.onOpenMottoEditor,
+                      );
+                    },
+                  ),
+                ],
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.help_outline_rounded),
+                  title: Text(
+                    tr(
+                      'إعادة عرض معالج البداية (خطوة بخطوة)',
+                      'Reopen Step-by-Step Setup Guide',
+                    ),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                  onTap: widget.onReopenOnboardingGuide,
+                ),
+              ],
+            ),
           ),
         ),
 
@@ -1025,7 +1031,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    tr('الإصدار 1.8.0', 'Version 1.8.0'),
+                    tr('الإصدار 1.9.0', 'Version 1.9.0'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

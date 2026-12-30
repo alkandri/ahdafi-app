@@ -110,6 +110,7 @@ class InteractiveGoalsPieChart extends StatelessWidget {
     }
 
     final compact = size < 155;
+    final ultraCompact = size < 118;
     final weights = _computeSliceWeights();
 
     return GestureDetector(
@@ -155,13 +156,13 @@ class InteractiveGoalsPieChart extends StatelessWidget {
                           color: highlightedCat?.color ?? palette.text,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.5,
-                          fontSize: compact ? 18 : 21,
+                          fontSize: ultraCompact ? 16.5 : (compact ? 18 : 21),
                           height: 1.05,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1.5),
                   Text(
                     subtitleText,
                     maxLines: 2,
@@ -169,8 +170,8 @@ class InteractiveGoalsPieChart extends StatelessWidget {
                     style: TextStyle(
                       color: palette.muted,
                       fontWeight: FontWeight.w800,
-                      fontSize: compact ? 9.5 : 10.5,
-                      height: 1.15,
+                      fontSize: ultraCompact ? 8.6 : (compact ? 9.5 : 10.5),
+                      height: 1.12,
                     ),
                   ),
                 ],

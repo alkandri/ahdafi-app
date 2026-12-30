@@ -7,6 +7,7 @@ import '../utils/goal_templates.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
 import '../widgets/number_ticker_text.dart';
+import '../widgets/quick_value_dialog.dart';
 
 enum _GoalFilterMode {
   all,
@@ -55,6 +56,25 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     });
     widget.onDataChanged();
     widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
+  }
+
+  void _openQuickValueDialog(GoalItem goal) {
+    showQuickGoalValueDialog(
+      context: context,
+      category: widget.category,
+      goal: goal,
+      onApply: (newVal, journalNote) {
+        final prevGoalPct = goal.rawPercentage;
+        final prevCatPct = widget.category.categoryPercentage(capAt100: true);
+        final oldVal = goal.current;
+        setState(() {
+          goal.current = newVal;
+          goal.recordProgressUpdate(oldVal, goal.current, note: journalNote);
+        });
+        widget.onDataChanged();
+        widget.onGoalProgressUpdated(goal, prevGoalPct, prevCatPct);
+      },
+    );
   }
 
   void _toggleInlineSubTask(GoalItem goal, GoalSubTask sub) {
@@ -871,6 +891,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         accentColor: widget.category.color,
                         isDecimal: isDecimal,
                         unit: existingGoal.unit,
+                        hideNumbers: widget.hideNumbers,
                       ),
                       const SizedBox(height: 6),
                       Container(
@@ -883,38 +904,61 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ...existingGoal.history.reversed.take(5).map((h) {
+                            ...existingGoal.history.reversed.take(8).map((h) {
                               final sign = h.delta > 0 ? '+' : '';
                               final deltaTxt = h.delta.abs() < 0.005
                                   ? tr('البداية', 'Start')
-                                  : '$sign${existingGoal.formatValue(h.delta)}';
+                                  : '$sign${existingGoal.formatMaskedValue(h.delta, hideNumbers: widget.hideNumbers)}';
                               final uLoc = trUnit(existingGoal.unit);
                               final u = uLoc.isEmpty ? '' : ' $uLoc';
+                              final valStr = existingGoal.formatMaskedValue(
+                                h.value,
+                                hideNumbers: widget.hideNumbers,
+                              );
                               return Padding(
                                 padding:
-                                    const EdgeInsets.symmetric(vertical: 2),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                    const EdgeInsets.symmetric(vertical: 3),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      h.shortDateText,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          h.shortDateText,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        Directionality(
+                                          textDirection: TextDirection.ltr,
+                                          child: Text(
+                                            '$valStr$u ($deltaTxt)',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    Directionality(
-                                      textDirection: TextDirection.ltr,
-                                      child: Text(
-                                        '${existingGoal.formatValue(h.value)}$u ($deltaTxt)',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
+                                    if (h.note.trim().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 1.5),
+                                        child: Text(
+                                          widget.hideNumbers
+                                              ? '📌 ••••••••'
+                                              : '📌 ${h.note}',
+                                          style: TextStyle(
+                                            fontSize: 11.2,
+                                            fontWeight: FontWeight.w700,
+                                            color: widget.category.color,
+                                          ),
                                         ),
                                       ),
-                                    ),
                                   ],
                                 ),
                               );
@@ -1621,6 +1665,29 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                         ),
                                                       ),
                                                     ),
+                                                  if (g.history.isNotEmpty &&
+                                                      g.history.last.note
+                                                          .trim()
+                                                          .isNotEmpty)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      child: Text(
+                                                        widget.hideNumbers
+                                                            ? tr(
+                                                                '📌 •••••••• (سجل مخفي)',
+                                                                '📌 •••••••• (Private log)',
+                                                              )
+                                                            : '📌 ${g.history.last.note.trim()}',
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: cat.color,
+                                                        ),
+                                                      ),
+                                                    ),
                                                   if (forgotten)
                                                     Padding(
                                                       padding:
@@ -1743,28 +1810,48 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                   color: palette.border,
                                                 ),
                                                 Expanded(
-                                                  child: Column(
-                                                    children: [
-                                                      Text(
-                                                        tr('الحالي', 'Current'),
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: cat.color,
-                                                        ),
+                                                  child: InkWell(
+                                                    key: ValueKey(
+                                                        'goal_tap_val_${g.id}'),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            10),
+                                                    onTap: () =>
+                                                        _openQuickValueDialog(
+                                                            g),
+                                                    child: Padding(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          vertical: 2),
+                                                      child: Column(
+                                                        children: [
+                                                          Text(
+                                                            tr('الحالي ✎',
+                                                                'Current ✎'),
+                                                            style: TextStyle(
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800,
+                                                              color: cat.color,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 2),
+                                                          Text(
+                                                            '${g.formatMaskedValue(g.current, hideNumbers: widget.hideNumbers)} $weightUnit',
+                                                            style: TextStyle(
+                                                              fontSize: 13.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w900,
+                                                              color:
+                                                                  palette.text,
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
-                                                      const SizedBox(height: 2),
-                                                      Text(
-                                                        '${g.formatMaskedValue(g.current, hideNumbers: widget.hideNumbers)} $weightUnit',
-                                                        style: TextStyle(
-                                                          fontSize: 13.5,
-                                                          fontWeight:
-                                                              FontWeight.w900,
-                                                          color: palette.text,
-                                                        ),
-                                                      ),
-                                                    ],
+                                                    ),
                                                   ),
                                                 ),
                                                 Container(
@@ -1920,17 +2007,44 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                                 ),
                                                 Padding(
                                                   padding: const EdgeInsets
-                                                      .symmetric(horizontal: 8),
-                                                  child: Text(
-                                                    g.progressFractionDisplayText(
-                                                      hideNumbers:
-                                                          widget.hideNumbers,
-                                                    ),
-                                                    style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      fontSize: 12.5,
-                                                      color: palette.text,
+                                                      .symmetric(horizontal: 5),
+                                                  child: InkWell(
+                                                    key: ValueKey(
+                                                        'goal_tap_val_${g.id}'),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            9),
+                                                    onTap: () =>
+                                                        _openQuickValueDialog(
+                                                            g),
+                                                    child: Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color:
+                                                            palette.surfaceAlt,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(9),
+                                                        border: Border.all(
+                                                          color: palette.border,
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        g.progressFractionDisplayText(
+                                                          hideNumbers: widget
+                                                              .hideNumbers,
+                                                        ),
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          fontSize: 12.2,
+                                                          color: palette.text,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),

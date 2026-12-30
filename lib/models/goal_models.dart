@@ -157,12 +157,14 @@ class GoalHistoryEntry {
   double value;
   double delta;
   String timestampIso;
+  String note;
 
   GoalHistoryEntry({
     required this.id,
     required this.value,
     required this.delta,
     String? timestampIso,
+    this.note = '',
   }) : timestampIso = timestampIso ?? DateTime.now().toIso8601String();
 
   GoalHistoryEntry copy() => GoalHistoryEntry(
@@ -170,6 +172,7 @@ class GoalHistoryEntry {
         value: value,
         delta: delta,
         timestampIso: timestampIso,
+        note: note,
       );
 
   String get shortDateText {
@@ -183,6 +186,7 @@ class GoalHistoryEntry {
         'value': value,
         'delta': delta,
         'timestampIso': timestampIso,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
       };
 
   factory GoalHistoryEntry.fromJson(Map<String, dynamic> json) {
@@ -192,6 +196,7 @@ class GoalHistoryEntry {
       value: (json['value'] as num?)?.toDouble() ?? 0.0,
       delta: (json['delta'] as num?)?.toDouble() ?? 0.0,
       timestampIso: json['timestampIso']?.toString(),
+      note: _safeBoundedText(json['note'], '', 140),
     );
   }
 }
@@ -276,11 +281,12 @@ class GoalItem {
 
   int get checkedSubTasksCount => checklist.where((s) => s.done).length;
 
-  /// Records a progress/weight update in history, coalescing rapid taps within 90 seconds
-  /// and seeding an initial baseline point so the trend chart appears immediately.
-  void recordProgressUpdate(double oldVal, double newVal) {
+  /// Records a progress/weight update in history (with optional journal [note]),
+  /// coalescing rapid taps within 90 seconds unless distinct notes were entered.
+  void recordProgressUpdate(double oldVal, double newVal, {String note = ''}) {
     final diff = ((newVal - oldVal) * 100).round() / 100.0;
-    if (diff.abs() < 0.005) return;
+    final cleanNote = _safeBoundedText(note, '', 140);
+    if (diff.abs() < 0.005 && cleanNote.isEmpty) return;
     final now = DateTime.now();
     updatedAtIso = now.toIso8601String();
 
@@ -301,6 +307,7 @@ class GoalItem {
           value: newVal,
           delta: diff,
           timestampIso: updatedAtIso,
+          note: cleanNote,
         ),
       );
       return;
@@ -308,12 +315,18 @@ class GoalItem {
 
     final last = history.last;
     final lastTime = DateTime.tryParse(last.timestampIso);
-    if (lastTime != null &&
+    final distinctBothNotes =
+        last.note.isNotEmpty && cleanNote.isNotEmpty && last.note != cleanNote;
+    if (!distinctBothNotes &&
+        lastTime != null &&
         now.difference(lastTime).inSeconds.abs() <= 90 &&
         history.length >= 2) {
       last.value = newVal;
       last.delta = ((last.delta + diff) * 100).round() / 100.0;
       last.timestampIso = updatedAtIso;
+      if (cleanNote.isNotEmpty) {
+        last.note = cleanNote;
+      }
     } else {
       history.add(
         GoalHistoryEntry(
@@ -321,6 +334,7 @@ class GoalItem {
           value: newVal,
           delta: diff,
           timestampIso: updatedAtIso,
+          note: cleanNote,
         ),
       );
       if (history.length > 60) {
@@ -343,7 +357,7 @@ class GoalItem {
     }
   }
 
-  /// Smart required monthly/weekly pace calculator for remaining time in [planYear].
+  /// Smart required monthly/weekly pace & monthly checkpoint calculator for [planYear].
   String? smartRequiredPaceArabic(String planYear) {
     if (isPaused || rawPercentage >= 100.0) return null;
     final yr = int.tryParse(planYear) ?? DateTime.now().year;
@@ -359,6 +373,7 @@ class GoalItem {
             .clamp(1, 365);
     final double remainingWeeks = (remainingDays / 7.0).clamp(1.0, 52.14);
     final double remainingMonths = (remainingDays / 30.4375).clamp(0.5, 12.0);
+    final int checkpointMonth = yr > now.year ? 1 : now.month.clamp(1, 12);
 
     if (mode == GoalCalcMode.reverse || mode == GoalCalcMode.excelReverse) {
       if (current <= target) return null;
@@ -377,15 +392,32 @@ class GoalItem {
     final uLocalized = trUnit(unit);
     final u = uLocalized.isEmpty ? '' : ' $uLocalized';
 
+    // Monthly milestone checkpoint (e.g. end of Jan or end of current month)
+    String checkpointSuffixAr = '';
+    String checkpointSuffixEn = '';
+    if (target >= 4) {
+      final rawMonthGoal = (target * checkpointMonth) / 12.0;
+      final monthGoalStr = isDecimal
+          ? rawMonthGoal.toStringAsFixed(1)
+          : rawMonthGoal.ceil().clamp(1, target.round()).toString();
+      if (yr > now.year) {
+        checkpointSuffixAr = ' • محطة يناير: $monthGoalStr$u';
+        checkpointSuffixEn = ' • Jan target: $monthGoalStr$u';
+      } else if (checkpointMonth < 12) {
+        checkpointSuffixAr = ' • محطة الشهر: $monthGoalStr$u';
+        checkpointSuffixEn = ' • Month target: $monthGoalStr$u';
+      }
+    }
+
     if (remaining >= remainingWeeks * 0.8) {
       final perWeek = remaining / remainingWeeks;
       final rateStr = (perWeek - perWeek.roundToDouble()).abs() < 0.08
           ? '${perWeek.round()}'
           : perWeek.toStringAsFixed(1);
       if (AppLang.isEn) {
-        return '💡 To finish by end of $yr: $rateStr$u per week';
+        return '💡 Pace for $yr: $rateStr$u/wk$checkpointSuffixEn';
       }
-      return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالأسبوع';
+      return '💡 لختم $yr: $rateStr$u بالأسبوع$checkpointSuffixAr';
     }
 
     final perMonth = remaining / remainingMonths;
@@ -394,9 +426,9 @@ class GoalItem {
           ? '${perMonth.round()}'
           : perMonth.toStringAsFixed(1);
       if (AppLang.isEn) {
-        return '💡 To finish by end of $yr: $rateStr$u per month';
+        return '💡 Pace for $yr: $rateStr$u/mo$checkpointSuffixEn';
       }
-      return '💡 لختم الهدف بنهاية $yr: مطلوب $rateStr$u بالشهر';
+      return '💡 لختم $yr: $rateStr$u بالشهر$checkpointSuffixAr';
     }
 
     if (AppLang.isEn) {
@@ -845,6 +877,58 @@ class YearPlan {
             sum + c.activeGoals.where((g) => g.rawPercentage >= 100.0).length,
       );
 
+  static int _mondayWeekIndex(DateTime dt) {
+    final anchorMonday = DateTime.utc(2020, 1, 6);
+    final dayUtc = DateTime.utc(dt.year, dt.month, dt.day);
+    return dayUtc.difference(anchorMonday).inDays ~/ 7;
+  }
+
+  /// Computes consecutive weekly check-in streak (🔥) strictly for this [YearPlan],
+  /// preventing previous years' updates from appearing inside an unstarted 0% year.
+  int computeWeeklyStreak({DateTime? now}) {
+    final activeWeeks = <int>{};
+    for (final c in categories) {
+      for (final g in c.goals) {
+        for (final h in g.history) {
+          if (h.delta.abs() < 0.005 && h.note.isEmpty && g.rawPercentage <= 0) {
+            continue;
+          }
+          final dt = DateTime.tryParse(h.timestampIso);
+          if (dt != null) {
+            activeWeeks.add(_mondayWeekIndex(dt));
+          }
+        }
+        final hasProgress = (g.mode == GoalCalcMode.normal && g.current > 0) ||
+            (g.mode != GoalCalcMode.normal && g.current != g.startValue) ||
+            g.checklist.any((s) => s.done);
+        if (hasProgress) {
+          final u = DateTime.tryParse(g.updatedAtIso);
+          if (u != null) {
+            activeWeeks.add(_mondayWeekIndex(u));
+          }
+        }
+      }
+    }
+
+    if (activeWeeks.isEmpty) return 0;
+    final currentWeek = _mondayWeekIndex(now ?? DateTime.now());
+    int cursor;
+    if (activeWeeks.contains(currentWeek)) {
+      cursor = currentWeek;
+    } else if (activeWeeks.contains(currentWeek - 1)) {
+      cursor = currentWeek - 1;
+    } else {
+      return 0;
+    }
+
+    int streak = 0;
+    while (activeWeeks.contains(cursor)) {
+      streak++;
+      cursor--;
+    }
+    return streak;
+  }
+
   Map<String, dynamic> toJson() => {
         'year': year,
         'customMotto': customMotto,
@@ -1087,56 +1171,9 @@ class AppDatabasePayload {
     return ref.difference(earliestActivity).inDays >= 30;
   }
 
-  static int _mondayWeekIndex(DateTime dt) {
-    final anchorMonday = DateTime.utc(2020, 1, 6);
-    final dayUtc = DateTime.utc(dt.year, dt.month, dt.day);
-    return dayUtc.difference(anchorMonday).inDays ~/ 7;
-  }
-
-  /// Computes consecutive weekly check-in streak (🔥) across all goal updates.
-  int computeWeeklyStreak({DateTime? now}) {
-    final activeWeeks = <int>{};
-    for (final y in years) {
-      for (final c in y.categories) {
-        for (final g in c.goals) {
-          for (final h in g.history) {
-            final dt = DateTime.tryParse(h.timestampIso);
-            if (dt != null) {
-              activeWeeks.add(_mondayWeekIndex(dt));
-            }
-          }
-          final hasProgress = g.history.isNotEmpty ||
-              (g.mode == GoalCalcMode.normal && g.current > 0) ||
-              (g.mode != GoalCalcMode.normal && g.current != g.startValue) ||
-              g.checklist.any((s) => s.done);
-          if (hasProgress) {
-            final u = DateTime.tryParse(g.updatedAtIso);
-            if (u != null) {
-              activeWeeks.add(_mondayWeekIndex(u));
-            }
-          }
-        }
-      }
-    }
-
-    if (activeWeeks.isEmpty) return 0;
-    final currentWeek = _mondayWeekIndex(now ?? DateTime.now());
-    int cursor;
-    if (activeWeeks.contains(currentWeek)) {
-      cursor = currentWeek;
-    } else if (activeWeeks.contains(currentWeek - 1)) {
-      cursor = currentWeek - 1;
-    } else {
-      return 0;
-    }
-
-    int streak = 0;
-    while (activeWeeks.contains(cursor)) {
-      streak++;
-      cursor--;
-    }
-    return streak;
-  }
+  /// Computes consecutive weekly check-in streak (🔥) for the active [currentYearPlan].
+  int computeWeeklyStreak({DateTime? now}) =>
+      currentYearPlan.computeWeeklyStreak(now: now);
 
   /// Hashes and stores a new PIN using salted PBKDF2-HMAC-SHA256 (never storing plaintext).
   void setPin(String rawPin) {

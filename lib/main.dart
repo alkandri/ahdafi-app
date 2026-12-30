@@ -14,7 +14,6 @@ import 'screens/settings_backup_screen.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_biometric_service.dart';
 import 'services/storage_backup_service.dart';
-import 'services/year_wrapped_service.dart';
 import 'utils/app_snackbar.dart';
 import 'utils/app_strings.dart';
 import 'utils/pin_security.dart';
@@ -23,6 +22,7 @@ import 'utils/stitch_theme.dart';
 import 'widgets/confetti_overlay.dart';
 import 'widgets/number_ticker_text.dart';
 import 'widgets/pie_chart_widget.dart';
+import 'widgets/quick_value_dialog.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -660,8 +660,8 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
           onTap: () => _togglePrivacyNumbers(db),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            width: 31,
-            height: 31,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: hidden
                   ? const Color(0xFFF59E0B).withValues(alpha: 0.16)
@@ -677,7 +677,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
               hidden
                   ? Icons.visibility_off_rounded
                   : Icons.visibility_outlined,
-              size: 16,
+              size: 16.5,
               color: hidden ? const Color(0xFFD97706) : palette.muted,
             ),
           ),
@@ -787,8 +787,6 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   ),
                   const SizedBox(width: 4),
                   buildPrivacyToggleBtn(),
-                  const SizedBox(width: 4),
-                  buildLangToggleBtn(compact: true),
                 ],
               ),
             ),
@@ -811,8 +809,8 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: 33,
+                    height: 33,
                     decoration: BoxDecoration(
                       color: palette.primary,
                       borderRadius: BorderRadius.circular(11),
@@ -820,19 +818,19 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                     child: const Icon(
                       Icons.track_changes_rounded,
                       color: Colors.white,
-                      size: 19,
+                      size: 18.5,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    tr('أهدافي السنوية', 'Annual Goals'),
+                    tr('أهدافي', 'Ahdafi'),
                     style: TextStyle(
-                      fontSize: 16.5,
+                      fontSize: 17,
                       fontWeight: FontWeight.w900,
                       color: palette.text,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 7),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -885,135 +883,89 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (db.shouldShowMonthlyBackupReminder()) ...[
-                    InkWell(
-                      borderRadius: BorderRadius.circular(11),
-                      onTap: () => _showMonthlyBackupReminderDialog(context, db),
-                      child: Container(
-                        height: 31,
-                        padding: const EdgeInsets.symmetric(horizontal: 7),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(11),
-                          border: Border.all(
-                            color: Colors.amber.withValues(alpha: 0.65),
+                    Tooltip(
+                      message: tr('نسخة احتياطية', 'Backup Reminder'),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () =>
+                            _showMonthlyBackupReminderDialog(context, db),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: Colors.amber.withValues(alpha: 0.65),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.shield_outlined,
+                            size: 16.5,
+                            color: Color(0xFFD97706),
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.shield_outlined,
-                              size: 14.5,
-                              color: Color(0xFFD97706),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              tr('نسخة', 'Backup'),
-                              style: const TextStyle(
-                                fontSize: 10.8,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFD97706),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 6),
                   ],
-                  if (plan.activeGoalsCount > 0) ...[
-                    InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _openQuickReview(context, db, plan),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: palette.primarySoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.bolt_rounded,
-                                size: 15, color: palette.primary),
-                            const SizedBox(width: 2),
-                            Text(
-                              tr('مراجعة', 'Review'),
-                              style: TextStyle(
-                                fontSize: 11.2,
-                                fontWeight: FontWeight.w900,
-                                color: palette.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  if (plan.categories.length > 1) ...[
-                    InkWell(
-                      borderRadius: BorderRadius.circular(11),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() =>
-                            _reorderCategoriesMode = !_reorderCategoriesMode);
-                      },
-                      child: Container(
-                        width: 31,
-                        height: 31,
-                        decoration: BoxDecoration(
-                          color: _reorderCategoriesMode
-                              ? palette.primarySoft
-                              : palette.surface,
-                          borderRadius: BorderRadius.circular(11),
-                          border: Border.all(
-                            color: _reorderCategoriesMode
-                                ? palette.primary
-                                : palette.border,
+                  if (plan.totalGoalsCount > 0) ...[
+                    Tooltip(
+                      message: tr('بحث فوري في الأهداف', 'Instant Goal Search'),
+                      child: InkWell(
+                        key: const ValueKey('topbar_goal_search'),
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _openGoalSearchSheet(context, db, plan);
+                        },
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Icon(
+                            Icons.search_rounded,
+                            size: 17,
+                            color: palette.muted,
                           ),
                         ),
-                        child: Icon(
-                          Icons.swap_vert_rounded,
-                          size: 16.5,
-                          color: _reorderCategoriesMode
-                              ? palette.primary
-                              : palette.muted,
-                        ),
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 6),
                   ],
                   buildPrivacyToggleBtn(),
-                  const SizedBox(width: 4),
-                  buildLangToggleBtn(compact: true),
-                  const SizedBox(width: 4),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(11),
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      setState(() => db.darkMode = !db.darkMode);
-                      _persistAndSync();
-                    },
-                    child: Container(
-                      width: 31,
-                      height: 31,
-                      decoration: BoxDecoration(
-                        color: palette.surface,
+                  if (plan.activeGoalsCount > 0) ...[
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: tr('المراجعة السريعة', 'Quick Review'),
+                      child: InkWell(
+                        key: const ValueKey('topbar_quick_review'),
                         borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Icon(
-                        db.darkMode
-                            ? Icons.wb_sunny_rounded
-                            : Icons.dark_mode_outlined,
-                        size: 15.5,
-                        color: db.darkMode ? Colors.amber : palette.muted,
+                        onTap: () => _openQuickReview(context, db, plan),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: palette.primarySoft,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: palette.primary.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.bolt_rounded,
+                            size: 17.5,
+                            color: palette.primary,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1470,16 +1422,62 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    isWeight
-                                        ? '${g.formatMaskedValue(g.current, hideNumbers: db.privacyHideNumbers)} / ${g.formatMaskedValue(g.target, hideNumbers: db.privacyHideNumbers)} $wUnit'
-                                        : g.progressFractionDisplayText(
-                                            hideNumbers: db.privacyHideNumbers,
-                                          ),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                      color: cat.color,
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () async {
+                                      await showQuickGoalValueDialog(
+                                        context: sheetCtx,
+                                        category: cat,
+                                        goal: g,
+                                        onApply: (newValue, journalNote) {
+                                          HapticFeedback.lightImpact();
+                                          final prevGoalPct = g.rawPercentage;
+                                          final prevCatTruePct = cat
+                                              .categoryPercentage(
+                                                  capAt100: true);
+                                          final oldVal = g.current;
+                                          setState(() {
+                                            g.current =
+                                                (newValue * 100).round() /
+                                                    100.0;
+                                            g.recordProgressUpdate(
+                                              oldVal,
+                                              g.current,
+                                              note: journalNote,
+                                            );
+                                          });
+                                          setSheetState(() {});
+                                          _persistAndSync();
+                                          _checkAndTriggerCelebration(
+                                            cat,
+                                            g,
+                                            prevGoalPct,
+                                            prevCatTruePct,
+                                          );
+                                        },
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border:
+                                            Border.all(color: palette.border),
+                                      ),
+                                      child: Text(
+                                        isWeight
+                                            ? '${g.formatMaskedValue(g.current, hideNumbers: db.privacyHideNumbers)} / ${g.formatMaskedValue(g.target, hideNumbers: db.privacyHideNumbers)} $wUnit ✎'
+                                            : '${g.progressFractionDisplayText(hideNumbers: db.privacyHideNumbers)} ✎',
+                                        style: TextStyle(
+                                          fontSize: 11.8,
+                                          fontWeight: FontWeight.w900,
+                                          color: cat.color,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1591,6 +1589,456 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                                 ],
                               ),
                             ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openGoalSearchSheet(
+    BuildContext context,
+    AppDatabasePayload db,
+    YearPlan plan,
+  ) {
+    final searchCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final palette = StitchPalette.of(sheetCtx);
+          final q = searchCtrl.text.trim().toLowerCase();
+
+          final matches = <({GoalCategory cat, GoalItem goal})>[];
+          for (final cat in plan.categories) {
+            for (final g in cat.goals) {
+              if (q.isEmpty) {
+                matches.add((cat: cat, goal: g));
+                continue;
+              }
+              final latestHistoryNote =
+                  g.history.isNotEmpty ? g.history.last.note : '';
+              final haystack = [
+                g.title,
+                cat.displayName,
+                cat.name,
+                g.unit,
+                g.note,
+                latestHistoryNote,
+              ].join(' ').toLowerCase();
+              if (haystack.contains(q)) {
+                matches.add((cat: cat, goal: g));
+              }
+            }
+          }
+
+          void stepSearchedGoal(GoalCategory cat, GoalItem g, double delta) {
+            HapticFeedback.lightImpact();
+            final prevGoalPct = g.rawPercentage;
+            final prevCatTruePct = cat.categoryPercentage(capAt100: true);
+            final oldVal = g.current;
+            setState(() {
+              final next = ((g.current + delta) * 100).round() / 100.0;
+              g.current = next < 0 ? 0 : next;
+              g.recordProgressUpdate(oldVal, g.current);
+            });
+            setSheetState(() {});
+            _persistAndSync();
+            _checkAndTriggerCelebration(cat, g, prevGoalPct, prevCatTruePct);
+          }
+
+          return Padding(
+            key: const ValueKey('goal_search_sheet'),
+            padding: EdgeInsets.only(
+              left: 18,
+              right: 18,
+              top: 12,
+              bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(Icons.search_rounded, color: palette.primary, size: 21),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          'بحث فوري في أهداف ${plan.year}',
+                          'Instant Search (${plan.year})',
+                        ),
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w900,
+                          color: palette.text,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.primarySoft,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        tr('${matches.length} هدف', '${matches.length} goals'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          color: palette.primary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const ValueKey('goal_search_input'),
+                  controller: searchCtrl,
+                  autofocus: true,
+                  onChanged: (_) => setSheetState(() {}),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                    hintText: tr(
+                      'اكتب اسم الهدف، المجال، أو الملاحظة...',
+                      'Type goal name, category, or note...',
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    suffixIcon: searchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            onPressed: () =>
+                                setSheetState(() => searchCtrl.clear()),
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (matches.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceAlt,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      tr(
+                        'لا يوجد هدف مطابق لبحثك حالياً',
+                        'No matching goals found',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: palette.muted,
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(sheetCtx).size.height * 0.48,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: matches.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final item = matches[idx];
+                        final cat = item.cat;
+                        final g = item.goal;
+                        final gPct =
+                            g.effectivePercentage(capAt100: db.capAt100);
+                        final isWeight = g.mode == GoalCalcMode.reverse ||
+                            g.mode == GoalCalcMode.excelReverse;
+                        final step = g.isDecimal ? 0.1 : 1.0;
+                        final wUnit = g.unit.trim().isEmpty
+                            ? tr('كجم', 'kg')
+                            : trUnit(g.unit);
+
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(15),
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            setState(() => _selectedCategoryId = cat.id);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surfaceAlt,
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            cat.color.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            cat.iconData,
+                                            size: 12.5,
+                                            color: cat.color,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            cat.displayName,
+                                            style: TextStyle(
+                                              fontSize: 10.8,
+                                              fontWeight: FontWeight.w800,
+                                              color: cat.color,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (g.isPaused) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        tr('⏸️ مجمّد', '⏸️ Paused'),
+                                        style: const TextStyle(
+                                          fontSize: 10.8,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFD97706),
+                                        ),
+                                      ),
+                                    ],
+                                    const Spacer(),
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: NumberTickerText(
+                                        value: gPct,
+                                        decimals: g.isDecimal ? 1 : 0,
+                                        suffix: '%',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w900,
+                                          color: cat.color,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${g.rawPercentage >= 100 ? "🏅 " : ""}${g.title}',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: palette.text,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!g.isPaused) ...[
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: () => stepSearchedGoal(
+                                          cat,
+                                          g,
+                                          isWeight ? -step : -step,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isWeight
+                                                ? cat.color
+                                                : palette.surface,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: isWeight
+                                                  ? cat.color
+                                                  : palette.border,
+                                            ),
+                                          ),
+                                          child: Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Text(
+                                              isWeight
+                                                  ? '-0.1'
+                                                  : (g.isDecimal
+                                                      ? '-0.1'
+                                                      : '-'),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: isWeight
+                                                    ? Colors.white
+                                                    : palette.text,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      InkWell(
+                                        key: ValueKey('search_tap_val_${g.id}'),
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: () async {
+                                          await showQuickGoalValueDialog(
+                                            context: sheetCtx,
+                                            category: cat,
+                                            goal: g,
+                                            onApply: (newValue, journalNote) {
+                                              HapticFeedback.lightImpact();
+                                              final prevGoalPct =
+                                                  g.rawPercentage;
+                                              final prevCatTruePct = cat
+                                                  .categoryPercentage(
+                                                      capAt100: true);
+                                              final oldVal = g.current;
+                                              setState(() {
+                                                g.current =
+                                                    (newValue * 100).round() /
+                                                        100.0;
+                                                g.recordProgressUpdate(
+                                                  oldVal,
+                                                  g.current,
+                                                  note: journalNote,
+                                                );
+                                              });
+                                              setSheetState(() {});
+                                              _persistAndSync();
+                                              _checkAndTriggerCelebration(
+                                                cat,
+                                                g,
+                                                prevGoalPct,
+                                                prevCatTruePct,
+                                              );
+                                            },
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7.5,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: palette.surface,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: palette.border,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            isWeight
+                                                ? '${g.formatMaskedValue(g.current, hideNumbers: db.privacyHideNumbers)} $wUnit ✎'
+                                                : g.progressFractionDisplayText(
+                                                    hideNumbers:
+                                                        db.privacyHideNumbers,
+                                                  ),
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: palette.text,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: () =>
+                                            stepSearchedGoal(cat, g, step),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isWeight
+                                                ? palette.surface
+                                                : cat.color,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: isWeight
+                                                  ? palette.border
+                                                  : cat.color,
+                                            ),
+                                          ),
+                                          child: Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Text(
+                                              g.isDecimal ? '+0.1' : '+1',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: isWeight
+                                                    ? palette.text
+                                                    : Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -2157,7 +2605,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     final activeMotto = SmartMottoGenerator.resolveActiveMotto(plan);
     int completedGoals = 0;
     GoalCategory? topCat;
-    double topCatPct = -1;
+    double topCatPct = 0.0;
 
     for (final c in plan.categories) {
       final cp = c.categoryPercentage(capAt100: db.capAt100);
@@ -2179,340 +2627,268 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
             .firstOrNull;
     final closest = _findClosestGoal(plan);
     final timeBalance = plan.computeTimeBalance(capAt100: db.capAt100);
-    final streakWeeks = db.computeWeeklyStreak();
+    final streakWeeks = plan.computeWeeklyStreak();
+    final showStreak = streakWeeks > 0 && annualPct > 0;
     final timeBalanceColor = switch (timeBalance.status) {
       TimeBalanceStatus.ahead => const Color(0xFF10B981),
       TimeBalanceStatus.behind => const Color(0xFFD97706),
       _ => palette.primary,
     };
 
+    final headlineText = activeGoals == 0
+        ? tr(
+            'ابدأ بإضافة أهدافك لـ ${plan.year}',
+            'Start adding goals for ${plan.year}',
+          )
+        : (completedGoals == 0
+            ? tr(
+                '0 من $activeGoals هدف مكتمل',
+                '0 of $activeGoals goals done',
+              )
+            : tr(
+                '$completedGoals من $activeGoals هدف مكتمل 🎉',
+                '$completedGoals of $activeGoals goals done 🎉',
+              ));
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9.5),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: palette.border),
         boxShadow: palette.subtleShadow,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          if (activeMotto.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 7),
-              child: InkWell(
-                key: const ValueKey('home_annual_motto_banner'),
-                borderRadius: BorderRadius.circular(11),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  _openAnnualMottoSheet(context, db, plan);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.primarySoft.withValues(
-                      alpha: db.darkMode ? 0.6 : 0.78,
-                    ),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        SmartMottoGenerator.isUsingAutoMotto(plan)
-                            ? Icons.auto_awesome_rounded
-                            : Icons.format_quote_rounded,
-                        size: 13.5,
-                        color: palette.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            '❝ $activeMotto ❞',
-                            style: TextStyle(
-                              fontSize: 11.4,
-                              fontWeight: FontWeight.w800,
-                              color: palette.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.edit_outlined,
-                        size: 13,
-                        color: palette.primary.withValues(alpha: 0.8),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          Row(
-            children: [
-              InteractiveGoalsPieChart(
-                categories: plan.categories,
-                year: plan.year,
-                annualPercentage: annualPct,
-                capAt100: db.capAt100,
-                highlightedCategoryId: highlightedCat?.id,
-                size: donutSize,
-                onCenterTap: () {
-                  if (_highlightedCategoryId != null) {
-                    setState(() => _highlightedCategoryId = null);
-                  }
-                },
-                onCategoryTap: (cat) {
-                  setState(() {
-                    if (_highlightedCategoryId == cat.id) {
-                      _selectedCategoryId = cat.id;
-                    } else {
-                      _highlightedCategoryId = cat.id;
-                    }
-                  });
-                },
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+          InteractiveGoalsPieChart(
+            categories: plan.categories,
+            year: plan.year,
+            annualPercentage: annualPct,
+            capAt100: db.capAt100,
+            highlightedCategoryId: highlightedCat?.id,
+            size: donutSize,
+            onCenterTap: () {
+              if (_highlightedCategoryId != null) {
+                setState(() => _highlightedCategoryId = null);
+              }
+            },
+            onCategoryTap: (cat) {
+              setState(() {
+                if (_highlightedCategoryId == cat.id) {
+                  _selectedCategoryId = cat.id;
+                } else {
+                  _highlightedCategoryId = cat.id;
+                }
+              });
+            },
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: streakWeeks > 0
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF59E0B)
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                    child: Text(
-                                      tr(
-                                        '🔥 التزام $streakWeeks أسبوع',
-                                        '🔥 $streakWeeks wk streak',
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 10.8,
-                                        fontWeight: FontWeight.w900,
-                                        color: Color(0xFFD97706),
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    tr('ملخص السنة', 'Annual Overview'),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: palette.muted,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(99),
-                          onTap: () => YearWrappedService.showYearWrappedSheet(
-                            context,
-                            db,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.primarySoft,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 12.5,
-                                  color: palette.primary,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  tr('حصاد', 'Wrapped'),
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: palette.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        activeGoals == 0
-                            ? tr(
-                                'ابدأ بإضافة أهدافك لـ ${plan.year}',
-                                'Start adding goals for ${plan.year}',
-                              )
-                            : tr(
-                                '$activeGoals هدف نشط • $completedGoals مكتمل 🎉',
-                                '$activeGoals active • $completedGoals done 🎉',
-                              ),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w900,
-                          color: palette.text,
-                        ),
-                      ),
-                    ),
-                    if (activeGoals > 0) ...[
-                      const SizedBox(height: 2),
-                      FittedBox(
+                    Expanded(
+                      child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
-                          timeBalance.shortBadgeText,
+                          headlineText,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: timeBalanceColor,
+                            fontSize: 13.8,
+                            fontWeight: FontWeight.w900,
+                            color: palette.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (showStreak) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          tr(
+                            '🔥 $streakWeeks أسبوع',
+                            '🔥 ${streakWeeks}w',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFD97706),
                           ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 6),
-                    if (highlightedCat != null)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: highlightedCat.color,
-                            foregroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => setState(
-                            () => _selectedCategoryId = highlightedCat.id,
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              tr(
-                                'فتح ${highlightedCat.displayName} ←',
-                                'Open ${highlightedCat.displayName} →',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    else if (closest != null)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(11),
-                        onTap: () =>
-                            setState(() => _selectedCategoryId = closest.cat.id),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.primarySoft,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  tr(
-                                    '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
-                                    '🔥 Almost done: ${closest.goal.title} (${closest.pct.round()}%)',
-                                  ),
-                                  maxLines: 2,
-                                  style: TextStyle(
-                                    fontSize: 11.2,
-                                    fontWeight: FontWeight.w800,
-                                    color: palette.primary,
-                                  ),
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 15,
-                                color: palette.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else if (topCat != null)
-                      Container(
+                  ],
+                ),
+                const SizedBox(height: 5),
+                if (highlightedCat != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: highlightedCat.color,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
+                          horizontal: 10,
+                          vertical: 6,
                         ),
-                        decoration: BoxDecoration(
-                          color: palette.surfaceAlt,
-                          borderRadius: BorderRadius.circular(10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
+                      ),
+                      onPressed: () => setState(
+                        () => _selectedCategoryId = highlightedCat.id,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
                         child: Text(
                           tr(
-                            'الأعلى إنجازاً: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
-                            'Top category: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
+                            'فتح ${highlightedCat.displayName} ←',
+                            'Open ${highlightedCat.displayName} →',
                           ),
-                          maxLines: 2,
-                          style: TextStyle(
-                            fontSize: 11.2,
-                            fontWeight: FontWeight.w700,
-                            color: palette.text,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      )
-                    else
-                      Text(
+                      ),
+                    ),
+                  )
+                else if (activeMotto.isNotEmpty)
+                  InkWell(
+                    key: const ValueKey('home_annual_motto_banner'),
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      _openAnnualMottoSheet(context, db, plan);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SmartMottoGenerator.isUsingAutoMotto(plan)
+                                ? Icons.auto_awesome_rounded
+                                : Icons.format_quote_rounded,
+                            size: 13.5,
+                            color: palette.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '❝ $activeMotto ❞',
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: 11.6,
+                                height: 1.32,
+                                fontWeight: FontWeight.w700,
+                                color: palette.muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 13,
+                            color: palette.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (closest != null)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        setState(() => _selectedCategoryId = closest.cat.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
                         tr(
-                          'اضغط الدائرة للتمييز أو مطوّلاً على المجال للتحديث السريع',
-                          'Tap ring to highlight or long-press a category for quick update',
+                          '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                          '🔥 Almost done: ${closest.goal.title} (${closest.pct.round()}%)',
                         ),
                         maxLines: 2,
                         style: TextStyle(
-                          fontSize: 11.2,
-                          fontWeight: FontWeight.w600,
-                          color: palette.muted,
+                          fontSize: 11.4,
+                          fontWeight: FontWeight.w800,
+                          color: palette.primary,
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ],
+                    ),
+                  )
+                else if (topCat != null)
+                  Text(
+                    tr(
+                      'الأعلى إنجازاً: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
+                      'Top category: ${topCat.displayName} (${_formatSmartCategoryPct(topCatPct)})',
+                    ),
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w700,
+                      color: palette.muted,
+                    ),
+                  )
+                else if (activeGoals > 0)
+                  Text(
+                    timeBalance.shortBadgeText,
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w800,
+                      color: timeBalanceColor,
+                    ),
+                  )
+                else
+                  Text(
+                    tr(
+                      'اضغط على أي مجال بالأسفل لإضافة أهدافك',
+                      'Tap any category below to add your goals',
+                    ),
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w600,
+                      color: palette.muted,
+                    ),
+                  ),
+                if (highlightedCat == null &&
+                    activeMotto.isNotEmpty &&
+                    closest != null) ...[
+                  const SizedBox(height: 3),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        setState(() => _selectedCategoryId = closest.cat.id),
+                    child: Text(
+                      tr(
+                        '🔥 أقرب للختم: ${closest.goal.title} (${closest.pct.round()}%)',
+                        '🔥 Almost done: ${closest.goal.title} (${closest.pct.round()}%)',
+                      ),
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 10.8,
+                        fontWeight: FontWeight.w800,
+                        color: palette.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
@@ -2603,8 +2979,6 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
     return LayoutBuilder(
       builder: (ctx, constraints) {
         final count = plan.categories.length;
-        final hasMotto =
-            SmartMottoGenerator.resolveActiveMotto(plan).isNotEmpty;
 
         Widget buildSectionHeader() {
           return Padding(
@@ -2631,21 +3005,63 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerEnd,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => _openCategoryEditorDialog(context, plan),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        child: Text(
-                          tr('+ مجال جديد', '+ New Category'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            color: palette.primary,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (count > 1) ...[
+                          InkWell(
+                            key: const ValueKey('home_reorder_categories_btn'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _reorderCategoriesMode =
+                                  !_reorderCategoriesMode);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.swap_vert_rounded,
+                                    size: 14.5,
+                                    color: palette.muted,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    tr('ترتيب', 'Reorder'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: palette.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _openCategoryEditorDialog(context, plan),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            child: Text(
+                              tr('+ مجال جديد', '+ New Category'),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                                color: palette.primary,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -2657,11 +3073,10 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
         // Fit Hero Donut Card + 2-Column Bento Grid on ONE single screen without scrolling!
         if (count > 0 && count <= 10 && constraints.maxHeight >= 330) {
           final rowCount = (count + 1) ~/ 2;
-          final double ratio = hasMotto
-              ? (rowCount >= 5 ? 0.20 : (rowCount == 4 ? 0.228 : 0.25))
-              : (rowCount >= 5 ? 0.23 : 0.265);
+          final double ratio =
+              rowCount >= 5 ? 0.175 : (rowCount == 4 ? 0.19 : 0.205);
           final donutSize =
-              (constraints.maxHeight * ratio).clamp(104.0, 146.0);
+              (constraints.maxHeight * ratio).clamp(96.0, 114.0);
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -2735,7 +3150,7 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
                 db: db,
                 plan: plan,
                 annualPct: annualPct,
-                donutSize: 136,
+                donutSize: 112,
               )
             else
               Container(
