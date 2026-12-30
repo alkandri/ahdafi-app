@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_snackbar.dart';
@@ -5,11 +6,19 @@ import '../utils/app_strings.dart';
 import '../utils/goal_templates.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
+import '../widgets/number_ticker_text.dart';
+
+enum _GoalFilterMode {
+  all,
+  remaining,
+  completed,
+}
 
 class CategoryDetailScreen extends StatefulWidget {
   final GoalCategory category;
   final String planYear;
   final bool capAt100;
+  final bool hideNumbers;
   final VoidCallback onDataChanged;
   final void Function(GoalItem goal, double previousRawPct, double prevCatPct)
       onGoalProgressUpdated;
@@ -20,6 +29,7 @@ class CategoryDetailScreen extends StatefulWidget {
     required this.category,
     required this.planYear,
     required this.capAt100,
+    this.hideNumbers = false,
     required this.onDataChanged,
     required this.onGoalProgressUpdated,
     required this.onEditOrDeleteCategory,
@@ -31,8 +41,10 @@ class CategoryDetailScreen extends StatefulWidget {
 
 class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   bool _reorderMode = false;
+  _GoalFilterMode _filterMode = _GoalFilterMode.all;
 
   void _quickStep(GoalItem goal, double delta) {
+    HapticFeedback.lightImpact();
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = widget.category.categoryPercentage(capAt100: true);
     final oldVal = goal.current;
@@ -46,6 +58,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   void _toggleInlineSubTask(GoalItem goal, GoalSubTask sub) {
+    HapticFeedback.lightImpact();
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = widget.category.categoryPercentage(capAt100: true);
     setState(() {
@@ -56,6 +69,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   void _toggleGoalPaused(GoalItem goal) {
+    HapticFeedback.mediumImpact();
     setState(() {
       goal.isPaused = !goal.isPaused;
     });
@@ -75,6 +89,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   void _deleteGoalWithUndo(int index, GoalItem removed) {
+    HapticFeedback.mediumImpact();
     setState(() {
       widget.category.goals.removeAt(index);
     });
@@ -1128,8 +1143,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 ),
                 child: Directionality(
                   textDirection: TextDirection.ltr,
-                  child: Text(
-                    '${catPct.toStringAsFixed(cat.iconKey == 'heart' && catPct != catPct.roundToDouble() ? 1 : 0)}%',
+                  child: NumberTickerText(
+                    value: catPct,
+                    decimals:
+                        (cat.iconKey == 'heart' && catPct != catPct.roundToDouble())
+                            ? 1
+                            : 0,
+                    suffix: '%',
                     style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w900,
@@ -1141,7 +1161,82 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+
+        // Smart Filter Bar (All | Remaining | Completed ✅) when category has 2+ goals
+        if (cat.goals.length >= 2 && !_reorderMode) ...[
+          Builder(
+            builder: (_) {
+              final allCnt = cat.goals.length;
+              final doneCnt = cat.goals
+                  .where((g) => !g.isPaused && g.rawPercentage >= 100.0)
+                  .length;
+              final remCnt = cat.goals
+                  .where((g) => !g.isPaused && g.rawPercentage < 100.0)
+                  .length;
+              final filters = <(_GoalFilterMode mode, String label)>[
+                (_GoalFilterMode.all, tr('الكل ($allCnt)', 'All ($allCnt)')),
+                (
+                  _GoalFilterMode.remaining,
+                  tr('المتبقي ($remCnt)', 'Remaining ($remCnt)'),
+                ),
+                (
+                  _GoalFilterMode.completed,
+                  tr('المكتمل ✅ ($doneCnt)', 'Done ✅ ($doneCnt)'),
+                ),
+              ];
+
+              return Container(
+                key: const ValueKey('category_goal_filter_bar'),
+                padding: const EdgeInsets.all(4),
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: palette.surfaceAlt,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Row(
+                  children: filters.map((f) {
+                    final active = _filterMode == f.$1;
+                    return Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _filterMode = f.$1);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active ? cat.color : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              f.$2,
+                              style: TextStyle(
+                                fontSize: 11.8,
+                                fontWeight:
+                                    active ? FontWeight.w900 : FontWeight.w700,
+                                color: active ? Colors.white : palette.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              );
+            },
+          ),
+        ],
 
         // Goals List
         Expanded(
@@ -1191,459 +1286,674 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               style:
                                   const TextStyle(fontWeight: FontWeight.w800),
                             ),
-                            trailing: Text(g.progressFractionText),
+                            trailing: Text(
+                              g.progressFractionDisplayText(
+                                hideNumbers: widget.hideNumbers,
+                              ),
+                            ),
                           ),
                         );
                       },
                     )
-                  : ListView.separated(
-                      itemCount: cat.goals.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (ctx, idx) {
-                        final g = cat.goals[idx];
-                        final pct =
-                            g.effectivePercentage(capAt100: widget.capAt100);
-                        final barRatio = (pct / 100.0).clamp(0.0, 1.0);
-                        final stepAmt = g.isDecimal ? 0.1 : 1.0;
-                        final isWeightGoal = g.mode == GoalCalcMode.reverse ||
-                            g.mode == GoalCalcMode.excelReverse;
-                        final weightUnit = g.unit.trim().isEmpty
-                            ? tr('كجم', 'kg')
-                            : trUnit(g.unit);
-                        final forgotten = !g.isPaused &&
-                            g.daysSinceUpdate >= 18 &&
-                            g.rawPercentage < 100;
-                        final smartPace =
-                            g.smartRequiredPaceArabic(widget.planYear);
+                  : Builder(
+                      builder: (ctx) {
+                        final visibleEntries =
+                            <({int realIndex, GoalItem goal})>[];
+                        for (int i = 0; i < cat.goals.length; i++) {
+                          final g = cat.goals[i];
+                          final include = switch (_filterMode) {
+                            _GoalFilterMode.all => true,
+                            _GoalFilterMode.remaining =>
+                              !g.isPaused && g.rawPercentage < 100.0,
+                            _GoalFilterMode.completed =>
+                              !g.isPaused && g.rawPercentage >= 100.0,
+                          };
+                          if (include) {
+                            visibleEntries.add((realIndex: i, goal: g));
+                          }
+                        }
 
-                        return Opacity(
-                          opacity: g.isPaused ? 0.76 : 1.0,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => _openGoalBottomSheet(
-                              existingGoal: g,
-                              existingIndex: idx,
-                            ),
+                        if (visibleEntries.isEmpty) {
+                          return Center(
                             child: Container(
-                              padding: const EdgeInsets.all(14),
+                              padding: const EdgeInsets.all(20),
                               decoration: BoxDecoration(
-                                color: g.isPaused
-                                    ? palette.surfaceAlt
-                                    : palette.surface,
+                                color: palette.surface,
                                 borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: g.isPaused
-                                      ? Colors.amber.withValues(alpha: 0.4)
-                                      : palette.border,
-                                ),
-                                boxShadow:
-                                    g.isPaused ? const [] : palette.subtleShadow,
+                                border: Border.all(color: palette.border),
                               ),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Column(
+                                  Text(
+                                    _filterMode == _GoalFilterMode.completed
+                                        ? tr(
+                                            'لا توجد أهداف مكتملة في هذا الفلتر بعد',
+                                            'No completed goals in this filter yet',
+                                          )
+                                        : tr(
+                                            'ما شاء الله! لا توجد أهداف متبقية في هذا الفلتر 🎉',
+                                            'Awesome! No remaining goals in this filter 🎉',
+                                          ),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: palette.muted,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => _filterMode = _GoalFilterMode.all,
+                                    ),
+                                    child: Text(
+                                      tr(
+                                        'عرض كل الأهداف (${cat.goals.length})',
+                                        'Show All Goals (${cat.goals.length})',
+                                      ),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: cat.color,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        return ListView.separated(
+                          itemCount: visibleEntries.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (ctx, listIdx) {
+                            final entry = visibleEntries[listIdx];
+                            final g = entry.goal;
+                            final realIdx = entry.realIndex;
+                            final pct = g.effectivePercentage(
+                              capAt100: widget.capAt100,
+                            );
+                            final barRatio = (pct / 100.0).clamp(0.0, 1.0);
+                            final stepAmt = g.isDecimal ? 0.1 : 1.0;
+                            final isWeightGoal =
+                                g.mode == GoalCalcMode.reverse ||
+                                    g.mode == GoalCalcMode.excelReverse;
+                            final weightUnit = g.unit.trim().isEmpty
+                                ? tr('كجم', 'kg')
+                                : trUnit(g.unit);
+                            final forgotten = !g.isPaused &&
+                                g.daysSinceUpdate >= 18 &&
+                                g.rawPercentage < 100;
+                            final smartPace = g.smartRequiredPaceDisplay(
+                              widget.planYear,
+                              hideNumbers: widget.hideNumbers,
+                            );
+
+                            return Dismissible(
+                              key: ValueKey('goal_swipe_${g.id}'),
+                              direction: DismissDirection.horizontal,
+                              background: Container(
+                                alignment: AlignmentDirectional.centerStart,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 18),
+                                decoration: BoxDecoration(
+                                  color: g.isPaused
+                                      ? const Color(0xFF0D9488)
+                                      : const Color(0xFFD97706),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      g.isPaused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_circle_filled_rounded,
+                                      color: Colors.white,
+                                      size: 21,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      g.isPaused
+                                          ? tr('تفعيل الهدف', 'Resume Goal')
+                                          : tr('تجميد مؤقت', 'Pause Goal'),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              secondaryBackground: Container(
+                                alignment: AlignmentDirectional.centerEnd,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 18),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEF4444),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      tr('مسح الهدف', 'Delete Goal'),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: Colors.white,
+                                      size: 21,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              confirmDismiss: (direction) async {
+                                if (direction == DismissDirection.startToEnd) {
+                                  _toggleGoalPaused(g);
+                                  return false;
+                                }
+                                return true;
+                              },
+                              onDismissed: (_) {
+                                final idxNow = cat.goals
+                                    .indexWhere((item) => item.id == g.id);
+                                if (idxNow >= 0) {
+                                  _deleteGoalWithUndo(idxNow, g);
+                                }
+                              },
+                              child: Opacity(
+                                opacity: g.isPaused ? 0.76 : 1.0,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () => _openGoalBottomSheet(
+                                    existingGoal: g,
+                                    existingIndex: realIdx,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: g.isPaused
+                                          ? palette.surfaceAlt
+                                          : palette.surface,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: g.isPaused
+                                            ? Colors.amber
+                                                .withValues(alpha: 0.4)
+                                            : palette.border,
+                                      ),
+                                      boxShadow: g.isPaused
+                                          ? const []
+                                          : palette.subtleShadow,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            if (!g.isPaused && isWeightGoal)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                    bottom: 4),
-                                                child: Container(
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  if (!g.isPaused &&
+                                                      isWeightGoal)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              bottom: 4),
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 8,
+                                                                vertical: 2.5),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: cat.color
+                                                              .withValues(
+                                                                  alpha: 0.13),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                        ),
+                                                        child: Text(
+                                                          tr(
+                                                            'هدف وزن عشري (0.1 $weightUnit)',
+                                                            'Decimal Weight Goal (0.1 $weightUnit)',
+                                                          ),
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: cat.color,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  Row(
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          g.title,
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            fontSize: 14.5,
+                                                            color: palette.text,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (!g.isPaused &&
+                                                          g.rawPercentage >=
+                                                              100) ...[
+                                                        const SizedBox(
+                                                            width: 6),
+                                                        const Text(
+                                                          '🏅',
+                                                          style: TextStyle(
+                                                              fontSize: 13),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                  if (g.isPaused)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      child: Text(
+                                                        tr(
+                                                          '⏸️ مجمّد مؤقتاً (مستبعد من حسبة النسبة)',
+                                                          '⏸️ Paused temporarily (excluded from %)',
+                                                        ),
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color:
+                                                              Color(0xFFD97706),
+                                                        ),
+                                                      ),
+                                                    )
+                                                  else if (smartPace != null)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      child: Text(
+                                                        smartPace,
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: palette.muted,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (g.note.isNotEmpty)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      child: Text(
+                                                        widget.hideNumbers
+                                                            ? tr(
+                                                                '📝 •••••••• (ملاحظة مخفية)',
+                                                                '📝 •••••••• (Private note)',
+                                                              )
+                                                            : '📝 ${g.note}',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: palette.muted,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (forgotten)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      child: Text(
+                                                        tr(
+                                                          '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
+                                                          '⏳ Not updated for ${g.daysSinceUpdate} days',
+                                                        ),
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color:
+                                                              Color(0xFFD97706),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (g.isPaused)
+                                              TextButton(
+                                                style: TextButton.styleFrom(
                                                   padding: const EdgeInsets
                                                       .symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 2.5),
-                                                  decoration: BoxDecoration(
-                                                    color: cat.color
-                                                        .withValues(alpha: 0.13),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            8),
+                                                      horizontal: 10,
+                                                      vertical: 4),
+                                                  minimumSize:
+                                                      const Size(0, 28),
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                ),
+                                                onPressed: () =>
+                                                    _toggleGoalPaused(g),
+                                                child: Text(
+                                                  tr('تفعيل ▶️', 'Resume ▶️'),
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: palette.primary,
                                                   ),
-                                                  child: Text(
-                                                    tr(
-                                                      'هدف وزن عشري (0.1 $weightUnit)',
-                                                      'Decimal Weight Goal (0.1 $weightUnit)',
-                                                    ),
+                                                ),
+                                              )
+                                            else
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: cat.color.withValues(
+                                                      alpha: 0.13),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Directionality(
+                                                  textDirection:
+                                                      TextDirection.ltr,
+                                                  child: NumberTickerText(
+                                                    value: pct,
+                                                    decimals:
+                                                        g.isDecimal ? 1 : 0,
+                                                    suffix: '%',
                                                     style: TextStyle(
-                                                      fontSize: 10.5,
                                                       fontWeight:
-                                                          FontWeight.w800,
+                                                          FontWeight.w900,
+                                                      fontSize: 12.5,
                                                       color: cat.color,
                                                     ),
                                                   ),
                                                 ),
                                               ),
-                                            Row(
+                                          ],
+                                        ),
+
+                                        // 3-Stage Visual Weight Strip for Reverse/Weight Goals (Stitch Design)
+                                        if (!g.isPaused && isWeightGoal) ...[
+                                          const SizedBox(height: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 8),
+                                            decoration: BoxDecoration(
+                                              color: palette.surfaceAlt,
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            child: Row(
                                               children: [
-                                                Flexible(
+                                                Expanded(
+                                                  child: Column(
+                                                    children: [
+                                                      Text(
+                                                        tr('البداية', 'Start'),
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: palette.muted,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        '${g.formatMaskedValue(g.startValue, hideNumbers: widget.hideNumbers)} $weightUnit',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: palette.text,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                Container(
+                                                  width: 1,
+                                                  height: 26,
+                                                  color: palette.border,
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    children: [
+                                                      Text(
+                                                        tr('الحالي', 'Current'),
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: cat.color,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        '${g.formatMaskedValue(g.current, hideNumbers: widget.hideNumbers)} $weightUnit',
+                                                        style: TextStyle(
+                                                          fontSize: 13.5,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          color: palette.text,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                Container(
+                                                  width: 1,
+                                                  height: 26,
+                                                  color: palette.border,
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    children: [
+                                                      Text(
+                                                        tr('المطلوب', 'Target'),
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: palette.muted,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        '${g.formatMaskedValue(g.target, hideNumbers: widget.hideNumbers)} $weightUnit',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: palette.text,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+
+                                        // Inline Interactive Checklist Chips when present!
+                                        if (!g.isPaused &&
+                                            g.checklist.isNotEmpty) ...[
+                                          const SizedBox(height: 9),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: g.checklist.map((sub) {
+                                              return InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                onTap: () =>
+                                                    _toggleInlineSubTask(
+                                                        g, sub),
+                                                child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 8.5,
+                                                      vertical: 4.5),
+                                                  decoration: BoxDecoration(
+                                                    color: sub.done
+                                                        ? cat.color.withValues(
+                                                            alpha: 0.14)
+                                                        : palette.surfaceAlt,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            10),
+                                                    border: Border.all(
+                                                      color: sub.done
+                                                          ? cat.color
+                                                          : palette.border,
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        sub.done
+                                                            ? Icons
+                                                                .check_circle_rounded
+                                                            : Icons
+                                                                .radio_button_unchecked_rounded,
+                                                        size: 14.5,
+                                                        color: sub.done
+                                                            ? cat.color
+                                                            : palette.muted,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        sub.title,
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: sub.done
+                                                              ? cat.color
+                                                              : palette.text,
+                                                          decoration: sub.done
+                                                              ? TextDecoration
+                                                                  .lineThrough
+                                                              : null,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            }).toList(),
+                                          ),
+                                        ],
+
+                                        if (!g.isPaused) ...[
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: AnimatedProgressBar(
+                                                  value: barRatio,
+                                                  minHeight: 7,
+                                                  backgroundColor:
+                                                      palette.surfaceAlt,
+                                                  color: pct < 0
+                                                      ? Colors.redAccent
+                                                      : cat.color,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              if (isWeightGoal) ...[
+                                                _MiniStepBtn(
+                                                  label: '-0.1 $weightUnit',
+                                                  backgroundColor: cat.color,
+                                                  textColor: Colors.white,
+                                                  onTap: () =>
+                                                      _quickStep(g, -stepAmt),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                _MiniStepBtn(
+                                                  label: '+0.1',
+                                                  backgroundColor:
+                                                      palette.surfaceAlt,
+                                                  textColor: palette.text,
+                                                  onTap: () =>
+                                                      _quickStep(g, stepAmt),
+                                                ),
+                                              ] else ...[
+                                                _MiniStepBtn(
+                                                  label: g.isDecimal
+                                                      ? '-0.1'
+                                                      : '-',
+                                                  backgroundColor:
+                                                      palette.surfaceAlt,
+                                                  textColor: palette.text,
+                                                  onTap: () =>
+                                                      _quickStep(g, -stepAmt),
+                                                ),
+                                                Padding(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(horizontal: 8),
                                                   child: Text(
-                                                    g.title,
+                                                    g.progressFractionDisplayText(
+                                                      hideNumbers:
+                                                          widget.hideNumbers,
+                                                    ),
                                                     style: TextStyle(
                                                       fontWeight:
-                                                          FontWeight.w900,
-                                                      fontSize: 14.5,
+                                                          FontWeight.w800,
+                                                      fontSize: 12.5,
                                                       color: palette.text,
                                                     ),
                                                   ),
                                                 ),
-                                                if (!g.isPaused &&
-                                                    g.rawPercentage >= 100) ...[
-                                                  const SizedBox(width: 6),
-                                                  const Text(
-                                                    '🏅',
-                                                    style:
-                                                        TextStyle(fontSize: 13),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                            if (g.isPaused)
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.only(top: 3),
-                                                child: Text(
-                                                  tr(
-                                                    '⏸️ مجمّد مؤقتاً (مستبعد من حسبة النسبة)',
-                                                    '⏸️ Paused temporarily (excluded from %)',
-                                                  ),
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: Color(0xFFD97706),
-                                                  ),
-                                                ),
-                                              )
-                                            else if (smartPace != null)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                    top: 3),
-                                                child: Text(
-                                                  smartPace,
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: palette.muted,
-                                                  ),
-                                                ),
-                                              ),
-                                            if (g.note.isNotEmpty)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                    top: 3),
-                                                child: Text(
-                                                  '📝 ${g.note}',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: palette.muted,
-                                                  ),
-                                                ),
-                                              ),
-                                            if (forgotten)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                    top: 3),
-                                                child: Text(
-                                                  tr(
-                                                    '⏳ لم يُحدّث منذ ${g.daysSinceUpdate} يوم',
-                                                    '⏳ Not updated for ${g.daysSinceUpdate} days',
-                                                  ),
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: Color(0xFFD97706),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (g.isPaused)
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 4),
-                                            minimumSize: const Size(0, 28),
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          onPressed: () =>
-                                              _toggleGoalPaused(g),
-                                          child: Text(
-                                            tr('تفعيل ▶️', 'Resume ▶️'),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w900,
-                                              color: palette.primary,
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: cat.color
-                                                .withValues(alpha: 0.13),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Directionality(
-                                            textDirection: TextDirection.ltr,
-                                            child: Text(
-                                              '${pct.toStringAsFixed(g.isDecimal ? 1 : 0)}%',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w900,
-                                                fontSize: 12.5,
-                                                color: cat.color,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-
-                                  // 3-Stage Visual Weight Strip for Reverse/Weight Goals (Stitch Design)
-                                  if (!g.isPaused && isWeightGoal) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: palette.surfaceAlt,
-                                        borderRadius:
-                                            BorderRadius.circular(14),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  tr('البداية', 'Start'),
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: palette.muted,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${g.formatValue(g.startValue)} $weightUnit',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: palette.text,
-                                                  ),
+                                                _MiniStepBtn(
+                                                  label: g.isDecimal
+                                                      ? '+0.1'
+                                                      : '+1',
+                                                  backgroundColor: cat.color,
+                                                  textColor: Colors.white,
+                                                  onTap: () =>
+                                                      _quickStep(g, stepAmt),
                                                 ),
                                               ],
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 1,
-                                            height: 26,
-                                            color: palette.border,
-                                          ),
-                                          Expanded(
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  tr('الحالي', 'Current'),
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: cat.color,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${g.formatValue(g.current)} $weightUnit',
-                                                  style: TextStyle(
-                                                    fontSize: 13.5,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: palette.text,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 1,
-                                            height: 26,
-                                            color: palette.border,
-                                          ),
-                                          Expanded(
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  tr('المطلوب', 'Target'),
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: palette.muted,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${g.formatValue(g.target)} $weightUnit',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: palette.text,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-
-                                  // Inline Interactive Checklist Chips when present!
-                                  if (!g.isPaused &&
-                                      g.checklist.isNotEmpty) ...[
-                                    const SizedBox(height: 9),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 6,
-                                      children: g.checklist.map((sub) {
-                                        return InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          onTap: () =>
-                                              _toggleInlineSubTask(g, sub),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8.5, vertical: 4.5),
-                                            decoration: BoxDecoration(
-                                              color: sub.done
-                                                  ? cat.color
-                                                      .withValues(alpha: 0.14)
-                                                  : palette.surfaceAlt,
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: sub.done
-                                                    ? cat.color
-                                                    : palette.border,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  sub.done
-                                                      ? Icons.check_circle_rounded
-                                                      : Icons
-                                                          .radio_button_unchecked_rounded,
-                                                  size: 14.5,
-                                                  color: sub.done
-                                                      ? cat.color
-                                                      : palette.muted,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  sub.title,
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: sub.done
-                                                        ? cat.color
-                                                        : palette.text,
-                                                    decoration: sub.done
-                                                        ? TextDecoration
-                                                            .lineThrough
-                                                        : null,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ],
-
-                                  if (!g.isPaused) ...[
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(99),
-                                            child: LinearProgressIndicator(
-                                              value: barRatio,
-                                              minHeight: 7,
-                                              backgroundColor:
-                                                  palette.surfaceAlt,
-                                              valueColor:
-                                                  AlwaysStoppedAnimation<Color>(
-                                                pct < 0
-                                                    ? Colors.redAccent
-                                                    : cat.color,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        if (isWeightGoal) ...[
-                                          _MiniStepBtn(
-                                            label: '-0.1 $weightUnit',
-                                            backgroundColor: cat.color,
-                                            textColor: Colors.white,
-                                            onTap: () =>
-                                                _quickStep(g, -stepAmt),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          _MiniStepBtn(
-                                            label: '+0.1',
-                                            backgroundColor: palette.surfaceAlt,
-                                            textColor: palette.text,
-                                            onTap: () => _quickStep(g, stepAmt),
-                                          ),
-                                        ] else ...[
-                                          _MiniStepBtn(
-                                            label: g.isDecimal ? '-0.1' : '-',
-                                            backgroundColor: palette.surfaceAlt,
-                                            textColor: palette.text,
-                                            onTap: () =>
-                                                _quickStep(g, -stepAmt),
-                                          ),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8),
-                                            child: Text(
-                                              g.progressFractionText,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 12.5,
-                                                color: palette.text,
-                                              ),
-                                            ),
-                                          ),
-                                          _MiniStepBtn(
-                                            label: g.isDecimal ? '+0.1' : '+1',
-                                            backgroundColor: cat.color,
-                                            textColor: Colors.white,
-                                            onTap: () => _quickStep(g, stepAmt),
+                                            ],
                                           ),
                                         ],
                                       ],
                                     ),
-                                  ],
-                                ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         );
                       },
                     ),

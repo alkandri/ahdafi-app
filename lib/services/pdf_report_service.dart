@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/goal_models.dart';
 import '../utils/app_strings.dart';
+import '../utils/smart_motto_generator.dart';
 
 class _PdfGoalRow {
   final GoalCategory category;
@@ -142,6 +143,7 @@ class PdfReportService {
 
       final annualPct = plan.annualPercentage(capAt100: capAt100);
       final dateStr = DateTime.now().toIso8601String().split('T').first;
+      final activeMotto = SmartMottoGenerator.resolveActiveMotto(plan);
 
       if (isEn) {
         _drawLtrText(
@@ -167,12 +169,14 @@ class PdfReportService {
         );
         _drawLtrText(
           canvas,
-          text: 'Ahdafi Annual Goals — Executive Progress & Category Breakdown',
+          text: activeMotto.isNotEmpty
+              ? '❝ $activeMotto ❞'
+              : 'Ahdafi Annual Goals — Executive Progress & Category Breakdown',
           leftX: sidePad + 24,
           topY: y + 100,
           maxWidth: contentW - 180,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
           color: const Color(0xFF2DD4BF),
         );
         _drawMiniDonut(
@@ -208,12 +212,14 @@ class PdfReportService {
         );
         _drawRtlText(
           canvas,
-          text: 'تطبيق أهدافي السنوية — ملخص الإنجاز وتوزيع المجالات',
+          text: activeMotto.isNotEmpty
+              ? '❝ $activeMotto ❞'
+              : 'تطبيق أهدافي السنوية — ملخص الإنجاز وتوزيع المجالات',
           rightX: w - sidePad - 24,
           topY: y + 100,
           maxWidth: contentW - 180,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
           color: const Color(0xFF2DD4BF),
         );
         _drawMiniDonut(

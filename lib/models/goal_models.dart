@@ -466,12 +466,38 @@ class GoalItem {
     return rounded2.toStringAsFixed(1);
   }
 
+  String formatMaskedValue(double val, {bool hideNumbers = false}) {
+    if (!hideNumbers) return formatValue(val);
+    return isDecimal ? '••.•' : '••••';
+  }
+
   String get progressFractionText {
     final cur = formatValue(current);
     final tgt = formatValue(target);
     final uLocalized = trUnit(unit);
     final suffix = uLocalized.isEmpty ? '' : ' $uLocalized';
     return '$cur / $tgt$suffix';
+  }
+
+  String progressFractionDisplayText({bool hideNumbers = false}) {
+    if (!hideNumbers) return progressFractionText;
+    final mask = isDecimal ? '••.•' : '••••';
+    final uLocalized = trUnit(unit);
+    final suffix = uLocalized.isEmpty ? '' : ' $uLocalized';
+    return '$mask / $mask$suffix';
+  }
+
+  String? smartRequiredPaceDisplay(
+    String planYear, {
+    bool hideNumbers = false,
+  }) {
+    final base = smartRequiredPaceArabic(planYear);
+    if (base == null) return null;
+    if (!hideNumbers) return base;
+    return tr(
+      '💡 الأرقام التفصيلية مخفية لخصوصيتك',
+      '💡 Detailed numbers hidden for privacy',
+    );
   }
 
   Map<String, dynamic> toJson() => {
@@ -724,10 +750,14 @@ class YearTimeBalance {
 
 class YearPlan {
   String year;
+  String customMotto;
+  bool mottoDisabled;
   List<GoalCategory> categories;
 
   YearPlan({
     required this.year,
+    this.customMotto = '',
+    this.mottoDisabled = false,
     List<GoalCategory>? categories,
   }) : categories = categories ?? [];
 
@@ -817,6 +847,8 @@ class YearPlan {
 
   Map<String, dynamic> toJson() => {
         'year': year,
+        'customMotto': customMotto,
+        'mottoDisabled': mottoDisabled,
         'categories': categories.map((c) => c.toJson()).toList(),
       };
 
@@ -832,6 +864,8 @@ class YearPlan {
     }
     return YearPlan(
       year: (json['year'] ?? DateTime.now().year.toString()).toString(),
+      customMotto: _safeBoundedText(json['customMotto'], '', 180),
+      mottoDisabled: json['mottoDisabled'] == true,
       categories: parsedCats,
     );
   }
@@ -956,6 +990,7 @@ class AppDatabasePayload {
   bool capAt100;
   bool biometricLockEnabled;
   bool preventScreenshots;
+  bool privacyHideNumbers;
   String pinHash;
   String pinSalt;
   bool darkMode;
@@ -973,6 +1008,7 @@ class AppDatabasePayload {
     this.capAt100 = false,
     this.biometricLockEnabled = false,
     this.preventScreenshots = false,
+    this.privacyHideNumbers = false,
     this.pinHash = '',
     this.pinSalt = '',
     this.darkMode = false,
@@ -1130,6 +1166,7 @@ class AppDatabasePayload {
       capAt100: false,
       biometricLockEnabled: false,
       preventScreenshots: false,
+      privacyHideNumbers: false,
       pinHash: '',
       pinSalt: '',
       darkMode: false,
@@ -1167,6 +1204,7 @@ class AppDatabasePayload {
       'biometricLockEnabled':
           includeLocalAuthSecrets ? biometricLockEnabled : false,
       'preventScreenshots': preventScreenshots,
+      'privacyHideNumbers': privacyHideNumbers,
       'darkMode': darkMode,
       'themePreset': themePreset,
       'lastBackupAtIso': lastBackupAtIso,
@@ -1245,6 +1283,7 @@ class AppDatabasePayload {
       biometricLockEnabled:
           lockRequested && resolvedHash.isNotEmpty && resolvedSalt.isNotEmpty,
       preventScreenshots: json['preventScreenshots'] == true,
+      privacyHideNumbers: json['privacyHideNumbers'] == true,
       pinHash: resolvedHash,
       pinSalt: resolvedSalt,
       darkMode: json['darkMode'] is bool ? (json['darkMode'] as bool) : false,

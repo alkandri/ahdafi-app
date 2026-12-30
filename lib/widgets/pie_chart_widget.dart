@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
+import 'number_ticker_text.dart';
 
 class InteractiveGoalsPieChart extends StatelessWidget {
   final List<GoalCategory> categories;
@@ -77,10 +78,8 @@ class InteractiveGoalsPieChart extends StatelessWidget {
     final displayPct = highlightedCat != null
         ? highlightedCat.categoryPercentage(capAt100: capAt100)
         : annualPercentage;
-    final pctText = highlightedCat != null &&
-            (displayPct - displayPct.roundToDouble()).abs() < 0.05
-        ? '${displayPct.round()}%'
-        : '${displayPct.toStringAsFixed(1)}%';
+    final useIntegerHighlight = highlightedCat != null &&
+        (displayPct - displayPct.roundToDouble()).abs() < 0.05;
     final subtitleText = highlightedCat != null
         ? highlightedCat.displayName
         : tr('الإنجاز العام', 'Overall');
@@ -111,6 +110,7 @@ class InteractiveGoalsPieChart extends StatelessWidget {
     }
 
     final compact = size < 155;
+    final weights = _computeSliceWeights();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -121,14 +121,22 @@ class InteractiveGoalsPieChart extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            CustomPaint(
-              size: Size(size, size),
-              painter: _StitchDonutPainter(
-                categories: categories,
-                weights: _computeSliceWeights(),
-                highlightedCategoryId: highlightedCategoryId,
-                trackColor: palette.surfaceAlt,
-              ),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeOutCubic,
+              builder: (context, sweepFactor, _) {
+                return CustomPaint(
+                  size: Size(size, size),
+                  painter: _StitchDonutPainter(
+                    categories: categories,
+                    weights: weights,
+                    highlightedCategoryId: highlightedCategoryId,
+                    trackColor: palette.surfaceAlt,
+                    sweepFactor: sweepFactor,
+                  ),
+                );
+              },
             ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: size * 0.165),
@@ -139,8 +147,10 @@ class InteractiveGoalsPieChart extends StatelessWidget {
                     textDirection: TextDirection.ltr,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        pctText,
+                      child: NumberTickerText(
+                        value: displayPct,
+                        decimals: useIntegerHighlight ? 0 : 1,
+                        suffix: '%',
                         style: TextStyle(
                           color: highlightedCat?.color ?? palette.text,
                           fontWeight: FontWeight.w900,
@@ -178,12 +188,14 @@ class _StitchDonutPainter extends CustomPainter {
   final List<double> weights;
   final String? highlightedCategoryId;
   final Color trackColor;
+  final double sweepFactor;
 
   _StitchDonutPainter({
     required this.categories,
     required this.weights,
     required this.highlightedCategoryId,
     required this.trackColor,
+    this.sweepFactor = 1.0,
   });
 
   @override
@@ -201,14 +213,16 @@ class _StitchDonutPainter extends CustomPainter {
     canvas.drawCircle(center, midR, trackPaint);
 
     final totalW = weights.fold<double>(0.0, (a, b) => a + b);
-    if (totalW <= 0) return;
+    if (totalW <= 0 || sweepFactor <= 0.001) return;
 
     double startAngle = -math.pi / 2;
+    final maxAllowedAngle = -math.pi / 2 + (math.pi * 2 * sweepFactor);
     final useRoundedCaps = categories.length <= 8;
     final capCompensation = useRoundedCaps ? (baseStroke / midR) : 0.0;
     final visualGap = categories.length > 1 ? 0.055 : 0.0;
 
     for (int i = 0; i < categories.length; i++) {
+      if (startAngle >= maxAllowedAngle) break;
       final cat = categories[i];
       final fullSweep = (weights[i] / totalW) * math.pi * 2;
       final isHighlighted =
@@ -219,8 +233,10 @@ class _StitchDonutPainter extends CustomPainter {
       final totalGap = categories.length > 1
           ? math.min(fullSweep * 0.65, capCompensation + visualGap)
           : 0.0;
-      final drawSweep = math.max(0.025, fullSweep - totalGap);
+      final rawDrawSweep = math.max(0.025, fullSweep - totalGap);
       final drawStart = startAngle + totalGap / 2;
+      if (drawStart >= maxAllowedAngle) break;
+      final drawSweep = math.min(rawDrawSweep, maxAllowedAngle - drawStart);
 
       final strokeW = isHighlighted ? baseStroke * 1.24 : baseStroke;
       final segColor =

@@ -9,6 +9,7 @@ class GoalTrendSparkline extends StatelessWidget {
   final Color accentColor;
   final bool isDecimal;
   final String unit;
+  final bool hideNumbers;
 
   const GoalTrendSparkline({
     super.key,
@@ -17,9 +18,11 @@ class GoalTrendSparkline extends StatelessWidget {
     required this.accentColor,
     required this.isDecimal,
     this.unit = '',
+    this.hideNumbers = false,
   });
 
   String _fmt(double v) {
+    if (hideNumbers) return isDecimal ? '••.•' : '••••';
     if (!isDecimal && v == v.roundToDouble()) return v.round().toString();
     return v.toStringAsFixed(1);
   }

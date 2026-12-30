@@ -6,6 +6,7 @@ import 'package:ahdafi_app/services/year_wrapped_service.dart';
 import 'package:ahdafi_app/utils/app_snackbar.dart';
 import 'package:ahdafi_app/utils/app_strings.dart';
 import 'package:ahdafi_app/utils/goal_templates.dart';
+import 'package:ahdafi_app/utils/smart_motto_generator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -585,6 +586,219 @@ void main() {
     );
     expect(pngEn, isNotNull);
     expect(pngEn!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+  });
+
+  test(
+      'v1.8.0 SmartMottoGenerator: Suggests tailored motto from goals, supports custom override & disable, and persists in JSON',
+      () {
+    AppLang.setCode('ar');
+    final emptyPlan = YearPlan(year: '2026', categories: []);
+    expect(SmartMottoGenerator.resolveActiveMotto(emptyPlan), isEmpty);
+
+    final plan = YearPlan(
+      year: '2026',
+      categories: [
+        GoalCategory(
+          id: 'c_health',
+          name: 'الصحي',
+          iconKey: 'heart',
+          colorValue: 0xFF10B981,
+          goals: [
+            GoalItem(
+              id: 'gw',
+              title: 'الوصول للوزن المثالي',
+              startValue: 86.0,
+              current: 82.0,
+              target: 75.0,
+              isDecimal: true,
+              unit: 'كجم',
+              mode: GoalCalcMode.reverse,
+            ),
+          ],
+        ),
+        GoalCategory(
+          id: 'c_fin',
+          name: 'المالي والإستثماري',
+          iconKey: 'wallet',
+          colorValue: 0xFFF59E0B,
+          goals: [
+            GoalItem(
+              id: 'gf1',
+              title: 'تنمية محفظة الاستثمار',
+              current: 3000,
+              target: 5000,
+              unit: 'د.ك',
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final autoAr = SmartMottoGenerator.resolveActiveMotto(plan);
+    expect(autoAr, contains('الصحية'));
+    expect(autoAr, contains('المالي'));
+    expect(SmartMottoGenerator.isUsingAutoMotto(plan), isTrue);
+    expect(SmartMottoGenerator.generateSuggestions(plan).length, 4);
+
+    AppLang.setCode('en');
+    final autoEn = SmartMottoGenerator.resolveActiveMotto(plan);
+    expect(autoEn, contains('Financial'));
+
+    // Custom motto override
+    AppLang.setCode('ar');
+    plan.customMotto = 'عام الإنجاز الهادئ';
+    expect(SmartMottoGenerator.resolveActiveMotto(plan), 'عام الإنجاز الهادئ');
+    expect(SmartMottoGenerator.isUsingAutoMotto(plan), isFalse);
+
+    // Disable / hide motto completely
+    plan.mottoDisabled = true;
+    expect(SmartMottoGenerator.resolveActiveMotto(plan), isEmpty);
+
+    // Persistence round-trip
+    final restored = YearPlan.fromJson(plan.toJson());
+    expect(restored.mottoDisabled, isTrue);
+  });
+
+  testWidgets(
+      'v1.8.0 UI/UX Suite: Long-press Quick Peek, Vector Privacy Toggle, Smart Goal-Based Motto (edit & hide), Smart Filter, and Swipe Actions',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final finCat = GoalCategory(
+      id: 'cat_finance',
+      name: 'المالي والإستثماري',
+      iconKey: 'wallet',
+      colorValue: 0xFF10B981,
+      goals: [
+        GoalItem(
+          id: 'g_sav',
+          title: 'ادخار الطوارئ',
+          current: 12,
+          target: 12,
+          unit: 'شهر',
+        ),
+        GoalItem(
+          id: 'g_inv',
+          title: 'تنمية المحفظة',
+          current: 3400,
+          target: 5000,
+          unit: 'د.ك',
+          note: 'تحويل شهري 400 د.ك',
+        ),
+        GoalItem(
+          id: 'g_books_fin',
+          title: 'قراءة كتب استثمارية',
+          current: 2,
+          target: 4,
+          unit: 'كتاب',
+        ),
+      ],
+    );
+
+    final db = AppDatabasePayload(
+      activeYear: '2026',
+      onboardingCompleted: true,
+      years: [
+        YearPlan(year: '2026', categories: [finCat]),
+      ],
+    );
+
+    SharedPreferences.setMockInitialValues({});
+    await StorageBackupService().saveDatabase(db);
+
+    await tester.pumpWidget(const AhdafiAnnualGoalsApp());
+    await tester.pumpAndSettle();
+
+    // 1. Smart Goal-Based Annual Motto is auto-suggested and displayed on Home
+    final mottoFinder = find.byKey(const ValueKey('home_annual_motto_banner'));
+    expect(mottoFinder, findsOneWidget);
+    expect(find.textContaining('المالي'), findsWidgets);
+
+    // Tap motto banner -> customize motto -> save
+    await tester.tap(mottoFinder);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('motto_input_field')),
+      'شعاري الخاص 2026',
+    );
+    await tester.tap(find.byKey(const ValueKey('motto_save_btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('شعاري الخاص 2026'), findsOneWidget);
+
+    // Tap motto banner -> cancel/hide motto -> disappears cleanly from Home
+    await tester.tap(mottoFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('motto_hide_btn')));
+    await tester.pumpAndSettle();
+    expect(mottoFinder, findsNothing);
+
+    // 2. Long-press Bento Category Card -> Quick Peek sheet opens over Home
+    await tester.longPress(find.text('المالي والإستثماري'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('quick_peek_sheet_cat_finance')),
+      findsOneWidget,
+    );
+    expect(find.text('تحديث سريع: المالي والإستثماري'), findsOneWidget);
+    expect(find.text('2 / 4 كتاب'), findsOneWidget);
+
+    // Tap +1 on the last goal inside Quick Peek
+    await tester.tap(find.text('+1').last);
+    await tester.pumpAndSettle();
+    expect(find.text('3 / 4 كتاب'), findsOneWidget);
+
+    // Close Quick Peek sheet
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    // 3. Tap Category Card -> verify Smart 3-Pill Filter Bar & Vector Privacy Toggle
+    await tester.tap(find.text('المالي والإستثماري'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('category_goal_filter_bar')),
+      findsOneWidget,
+    );
+    expect(find.text('الكل (3)'), findsOneWidget);
+    expect(find.text('المتبقي (2)'), findsOneWidget);
+    expect(find.text('المكتمل ✅ (1)'), findsOneWidget);
+    expect(find.text('3400 / 5000 د.ك'), findsOneWidget);
+
+    // Toggle refined vector Privacy Icon in Top Bar -> numbers & private note get masked
+    await tester.tap(find.byKey(const ValueKey('topbar_privacy_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('3400 / 5000 د.ك'), findsNothing);
+    expect(find.text('•••• / •••• د.ك'), findsOneWidget);
+    expect(find.textContaining('••••••••'), findsOneWidget);
+
+    // Filter by Completed ✅ (1) -> only 'ادخار الطوارئ' remains visible
+    await tester.tap(find.text('المكتمل ✅ (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('ادخار الطوارئ'), findsOneWidget);
+    expect(find.text('تنمية المحفظة'), findsNothing);
+
+    // Switch back to All (3) and test Swipe-to-Delete + Undo
+    await tester.tap(find.text('الكل (3)'));
+    await tester.pumpAndSettle();
+    expect(find.text('تنمية المحفظة'), findsOneWidget);
+
+    // Swipe end-to-start (Left-to-Right in RTL) to delete 'تنمية المحفظة'
+    await tester.drag(
+      find.byKey(const ValueKey('goal_swipe_g_inv')),
+      const Offset(420, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('تنمية المحفظة'), findsNothing);
+
+    // Tap 'تراجع' (Undo) in SnackBar -> restores 'تنمية المحفظة'
+    await tester.tap(find.text('تراجع'));
+    await tester.pumpAndSettle();
+    expect(find.text('تنمية المحفظة'), findsOneWidget);
   });
 }
 

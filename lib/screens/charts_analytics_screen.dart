@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/goal_models.dart';
@@ -9,6 +10,7 @@ import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
 import '../utils/stitch_theme.dart';
 import '../widgets/goal_sparkline_widget.dart';
+import '../widgets/number_ticker_text.dart';
 
 class ChartsAnalyticsScreen extends StatefulWidget {
   final AppDatabasePayload db;
@@ -64,6 +66,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
   }
 
   void _quickStepFocusGoal(GoalCategory cat, GoalItem goal) {
+    HapticFeedback.lightImpact();
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = cat.categoryPercentage(capAt100: true);
     final oldVal = goal.current;
@@ -499,7 +502,10 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                   final g = item.goal;
                   final c = item.cat;
                   final pct = g.effectivePercentage(capAt100: cap);
-                  final pace = g.smartRequiredPaceArabic(plan.year);
+                  final pace = g.smartRequiredPaceDisplay(
+                    plan.year,
+                    hideNumbers: widget.db.privacyHideNumbers,
+                  );
                   final isRev = g.mode == GoalCalcMode.reverse ||
                       g.mode == GoalCalcMode.excelReverse;
                   final btnLabel = isRev
@@ -545,7 +551,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                                   ),
                                   Text(
                                     pace ??
-                                        '${c.displayName} • ${g.progressFractionText}',
+                                        '${c.displayName} • ${g.progressFractionDisplayText(hideNumbers: widget.db.privacyHideNumbers)}',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color:
@@ -556,12 +562,17 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '${pct.toStringAsFixed(0)}%',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 12.5,
-                                color: c.color,
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: NumberTickerText(
+                                value: pct,
+                                decimals: 0,
+                                suffix: '%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12.5,
+                                  color: c.color,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -682,8 +693,10 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                         const SizedBox(width: 10),
                         Directionality(
                           textDirection: TextDirection.ltr,
-                          child: Text(
-                            '${pct.toStringAsFixed(pct != pct.roundToDouble() && pct < 100 ? 1 : 0)}%',
+                          child: NumberTickerText(
+                            value: pct,
+                            smartDecimals: true,
+                            suffix: '%',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
@@ -694,14 +707,11 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: barRatio,
-                        minHeight: 8,
-                        backgroundColor: theme.colorScheme.surface,
-                        valueColor: AlwaysStoppedAnimation<Color>(cat.color),
-                      ),
+                    AnimatedProgressBar(
+                      value: barRatio,
+                      minHeight: 8,
+                      backgroundColor: theme.colorScheme.surface,
+                      color: cat.color,
                     ),
                   ],
                 ),
@@ -815,6 +825,7 @@ class _ChartsAnalyticsScreenState extends State<ChartsAnalyticsScreen> {
             accentColor: selectedPair.cat.color,
             isDecimal: selectedPair.goal.isDecimal,
             unit: selectedPair.goal.unit,
+            hideNumbers: widget.db.privacyHideNumbers,
           ),
         ],
       ),
@@ -978,8 +989,9 @@ class _StatusKpiCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(
-            '$count',
+          NumberTickerText(
+            value: count.toDouble(),
+            decimals: 0,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w900,

@@ -9,6 +9,7 @@ import '../services/year_wrapped_service.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
 import '../utils/pin_security.dart';
+import '../utils/smart_motto_generator.dart';
 import '../utils/stitch_theme.dart';
 
 class SettingsBackupScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class SettingsBackupScreen extends StatefulWidget {
       onCreateNewYear;
   final VoidCallback onReopenOnboardingGuide;
   final VoidCallback? onOpenQuickReview;
+  final VoidCallback? onOpenMottoEditor;
 
   const SettingsBackupScreen({
     super.key,
@@ -32,6 +34,7 @@ class SettingsBackupScreen extends StatefulWidget {
     required this.onCreateNewYear,
     required this.onReopenOnboardingGuide,
     this.onOpenQuickReview,
+    this.onOpenMottoEditor,
   });
 
   @override
@@ -884,6 +887,30 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
               SwitchListTile(
                 title: Text(
                   tr(
+                    'إخفاء الأرقام والمبالغ الخاصة',
+                    'Hide Private Amounts & Weights',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  tr(
+                    'يخفي المبالغ والأوزان والملاحظات (••••) ويبقي النسب المئوية ظاهرة',
+                    'Masks raw money, weights, and notes (••••) while keeping % visible',
+                  ),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                value: widget.db.privacyHideNumbers,
+                onChanged: (val) {
+                  HapticFeedback.lightImpact();
+                  setState(() => widget.db.privacyHideNumbers = val);
+                  widget.onSettingsChanged();
+                },
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: Text(
+                  tr(
                     'وضع سقف 100% للهدف الواحد',
                     'Cap Individual Goal at 100%',
                   ),
@@ -916,6 +943,48 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                   widget.onSettingsChanged();
                 },
               ),
+              if (widget.onOpenMottoEditor != null) ...[
+                const Divider(height: 1),
+                Builder(
+                  builder: (_) {
+                    final plan = widget.db.currentYearPlan;
+                    final motto = SmartMottoGenerator.resolveActiveMotto(plan);
+                    final sub = plan.mottoDisabled
+                        ? tr(
+                            'مخفي حالياً — اضغط لتفعيله أو اختيار شعار مقترح من أهدافك',
+                            'Currently hidden — tap to enable or pick a goal-based motto',
+                          )
+                        : (motto.isNotEmpty
+                            ? '❝ $motto ❞'
+                            : tr(
+                                'يُقترح تلقائياً من أهدافك — اضغط للتخصيص أو الإخفاء',
+                                'Auto-suggested from your goals — tap to customize or hide',
+                              ));
+                    return ListTile(
+                      leading: Icon(
+                        Icons.auto_awesome_rounded,
+                        color: StitchPalette.of(context).primary,
+                      ),
+                      title: Text(
+                        tr(
+                          'شعار / نية السنة الذكي (${plan.year})',
+                          'Smart Annual Motto (${plan.year})',
+                        ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        sub,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.edit_outlined, size: 18),
+                      onTap: widget.onOpenMottoEditor,
+                    );
+                  },
+                ),
+              ],
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.help_outline_rounded),
@@ -956,7 +1025,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    tr('الإصدار 1.7.0', 'Version 1.7.0'),
+                    tr('الإصدار 1.8.0', 'Version 1.8.0'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/goal_models.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/app_strings.dart';
+import '../utils/smart_motto_generator.dart';
 import '../utils/stitch_theme.dart';
 
 enum WrappedCardStyle {
@@ -38,6 +39,7 @@ class YearWrappedService {
       referenceDate: referenceDate,
     );
     final streakWeeks = db.computeWeeklyStreak(now: referenceDate);
+    final activeMotto = SmartMottoGenerator.resolveActiveMotto(plan);
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(
@@ -95,7 +97,7 @@ class YearWrappedService {
 
     const side = 64.0;
     final contentW = w - side * 2;
-    double y = 62.0;
+    double y = 58.0;
 
     // 2. Top Brand Pill + Privacy Badge
     final pillText = isEn
@@ -113,7 +115,7 @@ class YearWrappedService {
       fontWeight: FontWeight.w900,
       color: accent,
     );
-    y += 42;
+    y += 40;
 
     _drawAlignedText(
       canvas,
@@ -129,7 +131,38 @@ class YearWrappedService {
       fontWeight: FontWeight.w900,
       color: Colors.white,
     );
-    y += 62;
+    y += 56;
+
+    if (activeMotto.isNotEmpty) {
+      final mottoRRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(side, y, contentW, 54),
+        const Radius.circular(18),
+      );
+      canvas.drawRRect(
+        mottoRRect,
+        Paint()..color = accent.withValues(alpha: 0.14),
+      );
+      canvas.drawRRect(
+        mottoRRect,
+        Paint()
+          ..color = accent.withValues(alpha: 0.36)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+      _drawAlignedText(
+        canvas,
+        text: '❝ $activeMotto ❞',
+        isEn: isEn,
+        side: side + 20,
+        w: w,
+        topY: y + 13,
+        maxWidth: contentW - 40,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      );
+      y += 72;
+    }
 
     // 3. Hero Card: Donut Ring + 3 KPI Tiles
     const heroH = 310.0;
@@ -239,7 +272,7 @@ class YearWrappedService {
       ky += 88;
     }
 
-    y += heroH + 34;
+    y += heroH + 30;
 
     // 4. Categories Breakdown Card
     final sortedCats = [...plan.categories]..sort(
@@ -247,8 +280,10 @@ class YearWrappedService {
             .categoryPercentage(capAt100: cap)
             .compareTo(a.categoryPercentage(capAt100: cap)),
       );
-    final shownCats =
-        sortedCats.take(hidePrivateGoalDetails ? 8 : 6).toList();
+    final maxCatRows = activeMotto.isNotEmpty
+        ? (hidePrivateGoalDetails ? 7 : 5)
+        : (hidePrivateGoalDetails ? 8 : 6);
+    final shownCats = sortedCats.take(maxCatRows).toList();
     final catCardH = shownCats.isEmpty
         ? 140.0
         : (82.0 + shownCats.length * 64.0);

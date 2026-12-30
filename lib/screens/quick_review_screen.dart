@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/goal_models.dart';
 import '../utils/app_strings.dart';
+import '../widgets/number_ticker_text.dart';
 
 class QuickReviewScreen extends StatefulWidget {
   final YearPlan yearPlan;
   final bool capAt100;
+  final bool hideNumbers;
   final VoidCallback onDataChanged;
   final void Function(
     GoalCategory category,
@@ -17,6 +20,7 @@ class QuickReviewScreen extends StatefulWidget {
     super.key,
     required this.yearPlan,
     required this.capAt100,
+    this.hideNumbers = false,
     required this.onDataChanged,
     required this.onGoalProgressUpdated,
   });
@@ -57,6 +61,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
     GoalItem goal,
     double delta,
   ) {
+    HapticFeedback.lightImpact();
     final prevGoalPct = goal.rawPercentage;
     final prevCatPct = cat.categoryPercentage(capAt100: true);
     final oldVal = goal.current;
@@ -141,7 +146,10 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
     final goal = item.goal;
     final pct = goal.effectivePercentage(capAt100: widget.capAt100);
     final barRatio = (pct / 100.0).clamp(0.0, 1.0);
-    final paceHint = goal.smartRequiredPaceArabic(widget.yearPlan.year);
+    final paceHint = goal.smartRequiredPaceDisplay(
+      widget.yearPlan.year,
+      hideNumbers: widget.hideNumbers,
+    );
     final isLast = safeIdx >= deck.length - 1;
 
     return Scaffold(
@@ -256,12 +264,17 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                               ),
                             ),
                             const Spacer(),
-                            Text(
-                              '${pct.toStringAsFixed(goal.isDecimal ? 1 : 0)}%',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 22,
-                                color: cat.color,
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: NumberTickerText(
+                                value: pct,
+                                decimals: goal.isDecimal ? 1 : 0,
+                                suffix: '%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 22,
+                                  color: cat.color,
+                                ),
                               ),
                             ),
                           ],
@@ -298,7 +311,9 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                                 Row(
                                   children: [
                                     Text(
-                                      goal.progressFractionText,
+                                      goal.progressFractionDisplayText(
+                                        hideNumbers: widget.hideNumbers,
+                                      ),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 17,
@@ -313,15 +328,11 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: LinearProgressIndicator(
-                            value: barRatio,
-                            minHeight: 9,
-                            backgroundColor: theme.colorScheme.surface,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(cat.color),
-                          ),
+                        AnimatedProgressBar(
+                          value: barRatio,
+                          minHeight: 9,
+                          backgroundColor: theme.colorScheme.surface,
+                          color: cat.color,
                         ),
 
                         if (paceHint != null) ...[
