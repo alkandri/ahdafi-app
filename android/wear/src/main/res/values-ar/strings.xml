@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">أهدافي</string>
+    <string name="tile_annual_ring_label">أهدافي • الدائرة السنوية</string>
+    <string name="tile_annual_ring_desc">متابعة حلقة الإنجاز السنوي والأهداف المكتملة بلمحة سريعة</string>
+    <string name="tile_top_cats_label">أهدافي • أهم المجالات</string>
+    <string name="tile_top_cats_desc">حلقات ملونة لأهم 4 مجالات في حياتك على الساعة</string>
+    <string name="complication_label">أهدافي • نسبة الإنجاز</string>
+</resources>

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
+import com.google.android.gms.wearable.Wearable
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,18 +14,64 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private val widgetChannelName = "com.ahdafi.tracker/home_widget"
     private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")
+    private var methodChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             widgetChannelName
-        ).setMethodCallHandler { call, result ->
+        )
+        methodChannel = channel
+
+        WearSyncManager.onWatchUpdatedPhoneDb = {
+            runOnUiThread {
+                try {
+                    methodChannel?.invokeMethod("onWatchDataUpdated", null)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        // Push fresh snapshot on phone app launch
+        WearSyncManager.pushSnapshotToWatch(applicationContext)
+
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "updateWidget" -> {
                     AhdafiHomeWidgetProvider.updateAllWidgets(applicationContext)
                     result.success(true)
+                }
+                "syncWatch" -> {
+                    try {
+                        WearSyncManager.pushSnapshotToWatch(applicationContext)
+                        Wearable.getNodeClient(applicationContext).connectedNodes
+                            .addOnSuccessListener { nodes ->
+                                val names = nodes.joinToString(", ") { it.displayName }
+                                result.success(
+                                    mapOf(
+                                        "connectedCount" to nodes.size,
+                                        "watchNames" to names
+                                    )
+                                )
+                            }
+                            .addOnFailureListener {
+                                result.success(
+                                    mapOf(
+                                        "connectedCount" to 0,
+                                        "watchNames" to ""
+                                    )
+                                )
+                            }
+                    } catch (_: Throwable) {
+                        result.success(
+                            mapOf(
+                                "connectedCount" to 0,
+                                "watchNames" to ""
+                            )
+                        )
+                    }
                 }
                 "setSecureScreen" -> {
                     try {
@@ -87,5 +134,13 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (WearSyncManager.onWatchUpdatedPhoneDb != null) {
+            WearSyncManager.onWatchUpdatedPhoneDb = null
+        }
+        methodChannel = null
+        super.onDestroy()
     }
 }

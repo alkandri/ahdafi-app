@@ -71,7 +71,17 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HomeWidgetService.registerWatchUpdateListener(_reloadDatabaseFromWatch);
     _bootApp();
+  }
+
+  Future<void> _reloadDatabaseFromWatch() async {
+    final reloaded = await _storageService.loadDatabase();
+    if (!mounted) return;
+    AppLang.setCode(reloaded.languageCode);
+    setState(() {
+      _db = reloaded;
+    });
   }
 
   @override
@@ -124,6 +134,9 @@ class _AhdafiAnnualGoalsAppState extends State<AhdafiAnnualGoalsApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _reloadDatabaseFromWatch();
+    }
     final db = _db;
     if (db == null || !db.biometricLockEnabled) return;
     if (state == AppLifecycleState.paused ||

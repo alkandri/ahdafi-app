@@ -177,6 +177,7 @@ class AhdafiHomeWidgetProvider : AppWidgetProvider() {
                         }
                     }
                 }
+                WearSyncManager.pushSnapshotToWatch(context)
             } catch (_: Throwable) {
             }
         }

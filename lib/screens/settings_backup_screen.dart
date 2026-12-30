@@ -688,6 +688,28 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                 trailing: const Icon(Icons.add_to_home_screen_rounded),
                 onTap: () => _showWidgetSizePickerSheet(context),
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.watch_rounded,
+                    color: Color(0xFF38BDF8)),
+                title: Text(
+                  tr(
+                    'مزامنة الساعة الذكية (Pixel Watch & Samsung)',
+                    'Smartwatch Sync (Pixel Watch & Samsung Wear OS)',
+                  ),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  tr(
+                    'ويدجت الدائرة + ويدجت المجالات + دائرة عقارب الساعة + تحديث من المعصم',
+                    '2 Watch Tiles + Watch Face Complication + wrist goal updates',
+                  ),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                trailing: const Icon(Icons.sync_rounded),
+                onTap: () => _showSmartWatchSyncSheet(context),
+              ),
             ],
           ),
         ),
@@ -1031,7 +1053,7 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         fontWeight: FontWeight.w900, fontSize: 14),
                   ),
                   Text(
-                    tr('الإصدار 1.9.0', 'Version 1.9.0'),
+                    tr('الإصدار 2.0.0', 'Version 2.0.0'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -1307,6 +1329,175 @@ class _SettingsBackupScreenState extends State<SettingsBackupScreen> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showSmartWatchSyncSheet(BuildContext parentContext) async {
+    final status = await HomeWidgetService.syncSmartWatch();
+    if (!parentContext.mounted) return;
+
+    showModalBottomSheet<void>(
+      context: parentContext,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final palette = StitchPalette.of(sheetCtx);
+        final connected = status.connectedCount > 0;
+        final watchLabel = status.watchNames.trim().isNotEmpty
+            ? status.watchNames
+            : tr('ساعة Wear OS', 'Wear OS Watch');
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.watch_rounded,
+                      color: Color(0xFF38BDF8),
+                      size: 23,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          'أهدافي على الساعة الذكية (Wear OS)',
+                          'Ahdafi on Smartwatch (Wear OS)',
+                        ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: connected
+                        ? const Color(0xFF10B981).withValues(alpha: 0.13)
+                        : palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: connected
+                          ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                          : palette.border,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        connected
+                            ? Icons.bluetooth_connected_rounded
+                            : Icons.bluetooth_searching_rounded,
+                        color: connected
+                            ? const Color(0xFF10B981)
+                            : palette.primary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          connected
+                              ? tr(
+                                  'تم إرسال أهدافك الآن إلى: $watchLabel ✓',
+                                  'Synced your goals now to: $watchLabel ✓',
+                                )
+                              : tr(
+                                  'تم تجهيز بيانات المزامنة محلياً — ستصل للساعة تلقائياً فور اتصالها بالبلوتوث أو فتح تطبيق «أهدافي» على الساعة.',
+                                  'Sync snapshot queued locally — it will sync automatically once your watch connects via Bluetooth.',
+                                ),
+                          style: TextStyle(
+                            fontSize: 12.2,
+                            fontWeight: FontWeight.w700,
+                            color: palette.text,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  tr(
+                    'كيف تضيف الويدجتات على ساعتك (Google Pixel Watch / Samsung Galaxy)؟',
+                    'How to add widgets on your watch (Pixel Watch / Samsung Galaxy):',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12.8,
+                    fontWeight: FontWeight.w900,
+                    color: palette.text,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(
+                    '1️⃣ ويدجت السحب الجانبي (Tiles): اسحب يميناً أو يساراً من شاشة الساعة، اضغط مطولاً على الشاشة ثم (+) واختر «أهدافي • الدائرة السنوية» أو «أهدافي • أهم المجالات».\n'
+                    '2️⃣ دائرة داخل عقارب الساعة (Complication): اضغط مطولاً على واجهة الساعة الرئيسية ⬅ تعديل (Customize) ⬅ اختر إحدى الدوائر الصغيرة وحدد «أهدافي 🎯».\n'
+                    '3️⃣ التحديث من المعصم: افتح تطبيق «أهدافي» من الساعة واضغط (+1) أو (-0.1 كجم) ليتحدث رقمك في الموبايل تلقائياً.',
+                    '1️⃣ Watch Tiles: Swipe left/right from your watch face, long-press, tap (+), and add "Ahdafi • Annual Ring" or "Ahdafi • Top Categories".\n'
+                    '2️⃣ Watch Face Complication: Long-press your watch face ⬅ Customize ⬅ pick a complication slot and select "Ahdafi 🎯".\n'
+                    '3️⃣ Wrist Updates: Open "Ahdafi" on your watch and tap (+1) or (-0.1 kg) to sync back to your phone automatically.',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.55,
+                    color: palette.muted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () async {
+                    await HomeWidgetService.syncSmartWatch();
+                    if (sheetCtx.mounted) {
+                      Navigator.pop(sheetCtx);
+                    }
+                    if (parentContext.mounted) {
+                      showAppSnackBar(
+                        parentContext,
+                        message: tr(
+                          'تم تحديث بيانات الساعة الذكية عبر البلوتوث ⌚✓',
+                          'Smartwatch data synced over Bluetooth ⌚✓',
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.sync_rounded, size: 18),
+                  label: Text(
+                    tr('إرسال مزامنة فورية الآن', 'Sync Now'),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
